@@ -1,0 +1,3100 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ Thống Mô Phỏng Bia Bắn Điện Tử Kiểm Ngư - Phiên Bản Huấn Luyện v7</title>
+  <style>
+    :root {
+      --bg-dark: #060b12;
+      --panel-bg: rgba(11, 19, 30, 0.91);
+      --card-inner: rgba(6, 12, 20, 0.85);
+      --border-color: #1f334d;
+      --border-glow: #2d4c73;
+      --accent-green: #00e676;
+      --accent-amber: #ffab00;
+      --accent-red: #ff1744;
+      --accent-cyan: #00d2ff;
+      --text-main: #e6edf5;
+      --text-dim: #7f93ad;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+    }
+
+    body.mouse-aim-active #gameCanvas {
+      cursor: none;
+    }
+
+    /* PROJECTOR HIGH-CONTRAST MODE */
+    body.projector-mode #gameCanvas {
+      filter: contrast(1.16) saturate(1.18) brightness(1.06);
+    }
+    body.projector-mode #topBar,
+    body.projector-mode #bottomHint {
+      background: rgba(5, 10, 18, 0.96);
+    }
+
+    /* SCREEN DAMAGE VIGNETTE */
+    #damageVignette {
+      position: fixed;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 50%, rgba(255, 23, 68, 0) 42%, rgba(220, 20, 50, 0.72) 100%);
+      opacity: 0;
+      transition: opacity 0.1s linear;
+    }
+
+    /* TOP COMMAND BAR */
+    #topBar {
+      position: fixed;
+      top: 8px;
+      left: 10px;
+      right: 10px;
+      z-index: 14;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 7px 12px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .brand { display: flex; align-items: center; gap: 9px; }
+    .brand-badge {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, rgba(0, 210, 255, 0.18), rgba(0, 119, 194, 0.25));
+      border: 1px solid rgba(0, 210, 255, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .brand-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--accent-red);
+      box-shadow: 0 0 8px rgba(255, 23, 68, 0.7);
+      transition: all 0.25s ease;
+    }
+    .brand-dot.active {
+      background: var(--accent-green);
+      box-shadow: 0 0 12px var(--accent-green);
+    }
+    .brand h1 {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .brand span {
+      font-size: 10px;
+      color: var(--text-dim);
+      display: block;
+    }
+
+    .controls { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+
+    select, button, input[type="text"] {
+      background: #111d2c;
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      padding: 5px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      outline: none;
+      transition: all 0.15s ease;
+    }
+    select, button { cursor: pointer; }
+    select:hover, button:hover {
+      background: #18293e;
+      border-color: var(--border-glow);
+    }
+    button.btn-cam {
+      background: linear-gradient(135deg, #00b0ff, #0077c2);
+      color: #fff;
+      border-color: #29b6f6;
+    }
+    button.btn-cam.running {
+      background: linear-gradient(135deg, #00e676, #00a152);
+      color: #03150b;
+      border-color: #69f0ae;
+    }
+    button.btn-amber {
+      background: rgba(255, 171, 0, 0.14);
+      color: var(--accent-amber);
+      border-color: rgba(255, 171, 0, 0.45);
+    }
+    button.btn-amber:hover { background: rgba(255, 171, 0, 0.24); }
+    button.btn-active {
+      background: rgba(0, 230, 118, 0.22);
+      color: var(--accent-green);
+      border-color: var(--accent-green);
+    }
+
+    /* OWN SHIP HP HUD */
+    #ownShipHud {
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 11;
+      width: 356px;
+      max-width: calc(100vw - 610px);
+      min-width: 248px;
+      background: rgba(8, 16, 26, 0.88);
+      border: 1px solid rgba(0, 210, 255, 0.45);
+      border-radius: 9px;
+      padding: 6px 12px 7px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
+      display: none;
+    }
+    body.naval-active #ownShipHud { display: block; }
+    body.panels-hidden #ownShipHud { max-width: 420px; width: 380px; }
+    #ownShipHud.low-hp {
+      border-color: #ff1744;
+      animation: pulseRedBorder 0.75s infinite alternate;
+    }
+    @keyframes pulseRedBorder {
+      from { box-shadow: 0 0 8px rgba(255, 23, 68, 0.35); }
+      to { box-shadow: 0 0 22px rgba(255, 23, 68, 0.85); }
+    }
+    .own-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      margin-bottom: 4px;
+    }
+    .own-hdr-left { color: var(--accent-cyan); }
+    .own-hp-num { color: var(--accent-green); font-family: monospace; font-size: 12px; }
+    .own-hp-track {
+      position: relative;
+      height: 12px;
+      width: 100%;
+      background: #0a121d;
+      border: 1px solid #243b57;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .own-hp-trail {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 100%;
+      background: #fbbf24;
+      transition: width 0.25s ease-out;
+    }
+    .own-hp-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 100%;
+      background: linear-gradient(90deg, #00c853, #00e676, #69f0ae);
+      transition: width 0.08s linear;
+    }
+    .own-hp-segments {
+      position: absolute;
+      inset: 0;
+      background-image: repeating-linear-gradient(
+        to right,
+        transparent 0,
+        transparent calc(10% - 1px),
+        rgba(6, 11, 18, 0.5) calc(10% - 1px),
+        rgba(6, 11, 18, 0.5) 10%
+      );
+      pointer-events: none;
+    }
+    .own-sub {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 4px;
+      font-size: 10px;
+      color: var(--text-dim);
+      font-family: monospace;
+    }
+
+    /* CALIBRATION TOP BAR */
+    #calibBar {
+      position: fixed;
+      top: 132px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      background: rgba(11, 20, 34, 0.96);
+      border: 2px solid var(--accent-amber);
+      border-radius: 10px;
+      padding: 10px 16px;
+      max-width: 520px;
+      text-align: center;
+      display: none;
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.75);
+    }
+    #calibBar h4 {
+      color: var(--accent-amber);
+      font-size: 12.5px;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    #calibStepText {
+      font-size: 11.5px;
+      color: #e2e8f0;
+      line-height: 1.45;
+      margin-bottom: 8px;
+    }
+
+    /* PAUSE BANNER */
+    #pauseBanner {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 18;
+      background: rgba(8, 16, 28, 0.92);
+      border: 2px solid var(--accent-cyan);
+      border-radius: 10px;
+      padding: 14px 26px;
+      text-align: center;
+      display: none;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75);
+      pointer-events: none;
+    }
+    #pauseBanner h3 {
+      color: var(--accent-cyan);
+      font-size: 17px;
+      letter-spacing: 1px;
+      margin-bottom: 4px;
+    }
+    #pauseBanner p { font-size: 12px; color: #cbd5e1; }
+
+    /* SIDE PANELS */
+    #leftPanel {
+      position: fixed;
+      top: 62px;
+      left: 10px;
+      width: 274px;
+      bottom: 40px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      overflow-y: auto;
+      padding-right: 2px;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+
+    #sidePanel {
+      position: fixed;
+      top: 62px;
+      right: 10px;
+      width: 296px;
+      bottom: 40px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      overflow-y: auto;
+      padding-left: 2px;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+
+    body.panels-hidden #leftPanel {
+      transform: translateX(-300px);
+      opacity: 0;
+      pointer-events: none;
+    }
+    body.panels-hidden #sidePanel {
+      transform: translateX(320px);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #leftPanel::-webkit-scrollbar, #sidePanel::-webkit-scrollbar, #shotLog::-webkit-scrollbar { width: 4px; }
+    #leftPanel::-webkit-scrollbar-thumb, #sidePanel::-webkit-scrollbar-thumb, #shotLog::-webkit-scrollbar-thumb {
+      background: #273d59;
+      border-radius: 3px;
+    }
+
+    .card {
+      background: var(--panel-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 9px;
+      padding: 8px 10px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    .card-title {
+      font-size: 9.8px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--accent-cyan);
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(31, 51, 77, 0.75);
+      padding-bottom: 4px;
+    }
+
+    .field { margin-bottom: 6px; }
+    .field:last-child { margin-bottom: 0; }
+    .field-lbl {
+      font-size: 10.5px;
+      color: var(--text-dim);
+      margin-bottom: 3px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .field select, .field input[type="text"] { width: 100%; }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      color: #cbd5e1;
+      margin-top: 4px;
+      cursor: pointer;
+    }
+    .check-row input { accent-color: var(--accent-cyan); cursor: pointer; }
+
+    /* WEAPON SHOWCASE */
+    .weapon-visual {
+      background: radial-gradient(circle at 50% 45%, #112238 0%, #060d17 100%);
+      border: 1px solid #1f3652;
+      border-radius: 7px;
+      padding: 7px 6px 4px;
+      margin-top: 5px;
+      text-align: center;
+      position: relative;
+    }
+    .weapon-visual svg {
+      width: 100%;
+      height: 68px;
+      display: block;
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.75));
+      transition: transform 0.08s ease-out;
+    }
+    .weapon-caliber-tag {
+      position: absolute;
+      top: 5px;
+      right: 7px;
+      font-size: 9.5px;
+      font-family: monospace;
+      color: var(--accent-amber);
+      background: rgba(255, 171, 0, 0.12);
+      border: 1px solid rgba(255, 171, 0, 0.35);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .weapon-dmg-tag {
+      position: absolute;
+      top: 5px;
+      left: 7px;
+      font-size: 9.5px;
+      font-family: monospace;
+      color: var(--accent-red);
+      background: rgba(255, 23, 68, 0.14);
+      border: 1px solid rgba(255, 23, 68, 0.35);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .recoil-bars { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+    .bar-item { font-size: 10px; color: var(--text-dim); }
+    .bar-hdr { display: flex; justify-content: space-between; margin-bottom: 2px; }
+    .bar-track {
+      width: 100%; height: 5px; background: #0a1320;
+      border-radius: 3px; overflow: hidden; border: 1px solid #1a2d44;
+    }
+    .bar-fill { height: 100%; border-radius: 3px; transition: width 0.25s ease; }
+
+    .weapon-desc {
+      margin-top: 5px;
+      font-size: 10px;
+      line-height: 1.38;
+      color: #b8c8dc;
+      background: rgba(6, 12, 20, 0.75);
+      border-left: 3px solid var(--accent-amber);
+      padding: 4px 7px;
+      border-radius: 4px;
+    }
+
+    input[type="range"] { width: 100%; accent-color: var(--accent-cyan); cursor: pointer; }
+
+    .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .metric {
+      background: var(--card-inner);
+      border: 1px solid #18293e;
+      border-radius: 6px;
+      padding: 5px 8px;
+      position: relative;
+      overflow: hidden;
+    }
+    .metric::before {
+      content: ''; position: absolute; top: 0; left: 0; width: 3px; height: 100%;
+    }
+    .metric:nth-child(1)::before { background: var(--accent-green); }
+    .metric:nth-child(2)::before { background: var(--accent-cyan); }
+    .metric:nth-child(3)::before { background: #94a3b8; }
+    .metric:nth-child(4)::before { background: var(--accent-amber); }
+
+    .metric-label { font-size: 9px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.4px; }
+    .metric-val { font-size: 17px; font-weight: 700; margin-top: 1px; font-variant-numeric: tabular-nums; }
+    .val-green { color: var(--accent-green); }
+    .val-cyan { color: var(--accent-cyan); }
+    .val-amber { color: var(--accent-amber); }
+
+    .cam-frame-wrap {
+      position: relative;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid #243c5a;
+      background: #020509;
+    }
+    #debugCanvas {
+      width: 100%;
+      height: 158px;
+      background: #020509;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .status-pill { padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 700; }
+    .pill-ok { background: rgba(0, 230, 118, 0.16); color: var(--accent-green); border: 1px solid rgba(0, 230, 118, 0.35); }
+    .pill-err { background: rgba(255, 61, 0, 0.16); color: var(--accent-red); border: 1px solid rgba(255, 61, 0, 0.35); }
+    .pill-warn { background: rgba(255, 171, 0, 0.16); color: var(--accent-amber); border: 1px solid rgba(255, 171, 0, 0.35); }
+
+    /* DIAGNOSTIC COACHING BOX */
+    .diag-box {
+      font-size: 10.5px;
+      line-height: 1.42;
+      color: #cbd5e1;
+      background: rgba(6, 12, 20, 0.85);
+      border: 1px solid #1d324c;
+      border-left: 3px solid var(--accent-cyan);
+      border-radius: 5px;
+      padding: 6px 8px;
+      margin-bottom: 6px;
+    }
+    .diag-box.ok { border-left-color: var(--accent-green); }
+    .diag-box.warn { border-left-color: var(--accent-amber); }
+    .diag-box.err { border-left-color: var(--accent-red); background: rgba(255, 23, 68, 0.08); }
+
+    .trace-legend {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5px;
+      color: var(--text-dim);
+      margin-bottom: 5px;
+    }
+    .dot-l { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 3px; vertical-align: middle; }
+
+    #shotLog {
+      max-height: 110px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 10.5px;
+    }
+    .log-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 7px;
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 4px;
+      border-left: 3px solid var(--text-dim);
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    .log-item:hover { background: rgba(0, 210, 255, 0.12); }
+    .log-item.pts-crit { border-left-color: #ff1744; background: rgba(255, 23, 68, 0.12); }
+    .log-item.pts-pen { border-left-color: #ff1744; background: rgba(255, 23, 68, 0.22); color: #fecaca; }
+    .log-item.pts-10 { border-left-color: var(--accent-green); background: rgba(0, 230, 118, 0.07); }
+    .log-item.pts-8 { border-left-color: var(--accent-cyan); background: rgba(0, 210, 255, 0.06); }
+    .log-item.pts-5 { border-left-color: var(--accent-amber); background: rgba(255, 171, 0, 0.06); }
+    .log-item.pts-0 { border-left-color: #475569; color: var(--text-dim); }
+
+    /* BOTTOM HINT BAR */
+    #bottomHint {
+      position: fixed;
+      bottom: 7px;
+      left: 10px;
+      right: 10px;
+      z-index: 12;
+      background: var(--panel-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 5px 12px;
+      font-size: 10.5px;
+      color: var(--text-dim);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      backdrop-filter: blur(8px);
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .hint-keys { display: flex; gap: 9px; flex-wrap: wrap; }
+    kbd {
+      background: #142234;
+      border: 1px solid #2b4463;
+      border-radius: 3px;
+      padding: 1px 4px;
+      color: #fff;
+      font-family: monospace;
+      font-size: 10px;
+    }
+
+    /* HIT FEEDBACK BANNER */
+    #hitBanner {
+      position: fixed;
+      top: 70px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 16;
+      font-size: 15.5px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      background: rgba(6, 11, 18, 0.92);
+      border: 1px solid currentColor;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      white-space: nowrap;
+    }
+    body.naval-active #hitBanner { top: 128px; }
+
+    /* INITIAL NOTICE MODAL */
+    #camNotice {
+      position: fixed;
+      left: 50%;
+      top: 52%;
+      transform: translate(-50%, -50%);
+      z-index: 22;
+      background: rgba(11, 19, 30, 0.96);
+      border: 1px solid var(--accent-cyan);
+      border-radius: 12px;
+      padding: 20px 24px;
+      text-align: center;
+      max-width: 480px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(10px);
+    }
+    #camNotice h3 {
+      color: var(--accent-cyan);
+      font-size: 15px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 8px;
+    }
+    #camNotice p { font-size: 12px; color: #cbd5e1; line-height: 1.55; margin-bottom: 14px; }
+    .modal-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+    /* MISSION OVERLAY */
+    #missionOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 28;
+      background: rgba(3, 7, 13, 0.80);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    .mission-box {
+      background: #0d1724;
+      border: 2px solid var(--accent-red);
+      border-radius: 12px;
+      padding: 22px 26px;
+      width: 90%;
+      max-width: 440px;
+      text-align: center;
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.85);
+    }
+    .mission-box.win { border-color: var(--accent-green); }
+    .mission-box h2 { font-size: 19px; text-transform: uppercase; margin-bottom: 8px; }
+    .mission-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 18px; text-align: left; }
+    .ms-item { background: #07101b; border: 1px solid #1f334d; border-radius: 6px; padding: 8px 10px; }
+    .ms-lbl { font-size: 10px; color: var(--text-dim); text-transform: uppercase; }
+    .ms-val { font-size: 17px; font-weight: 700; color: #fff; margin-top: 2px; }
+
+    /* RECORDS MODAL */
+    #recordsModal {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(3, 7, 13, 0.85);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(5px);
+    }
+    .rec-box {
+      background: #0d1724;
+      border: 1px solid var(--border-glow);
+      border-radius: 10px;
+      width: 92%;
+      max-width: 760px;
+      padding: 18px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.75);
+    }
+    .rec-box h3 {
+      font-size: 15px; color: var(--accent-cyan); text-transform: uppercase;
+      margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 12px; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #1b2e45; }
+    th { color: var(--text-dim); font-size: 11px; text-transform: uppercase; }
+
+    #navalOptions {
+      border-top: 1px dashed rgba(0, 210, 255, 0.3);
+      margin-top: 6px;
+      padding-top: 6px;
+    }
+  </style>
+</head>
+<body class="naval-active">
+
+  <canvas id="gameCanvas"></canvas>
+  <div id="damageVignette"></div>
+  <div id="hitBanner"></div>
+
+  <!-- PAUSE OVERLAY FOR INSTRUCTOR BRIEFING -->
+  <div id="pauseBanner">
+    <h3>⏸ TẠM DỪNG GIẢNG BÌNH</h3>
+    <p>Giáo viên có thể click vào Nhật ký bắn để phát lại vệt đường ngắm. Nhấn <strong>[P]</strong> để tiếp tục.</p>
+  </div>
+
+  <!-- 4-CORNER CALIBRATION BAR -->
+  <div id="calibBar">
+    <h4>🎯 Hiệu Chuẩn 4 Góc Màn Hình (Homography)</h4>
+    <div id="calibStepText">Bước 1/4: Click góc <strong>Trên-Trái</strong> trong khung Camera bên phải (hoặc chiếu Laser + SPACE).</div>
+    <div class="modal-actions">
+      <button id="btnCalibReset">Chấm lại</button>
+      <button id="btnCalibClear" style="color:var(--accent-red);">Xóa hiệu chuẩn</button>
+      <button id="btnCalibCancel" class="btn-amber">Đóng (ESC)</button>
+    </div>
+  </div>
+
+  <!-- OWN SHIP HP HUD -->
+  <div id="ownShipHud">
+    <div class="own-hdr">
+      <span class="own-hdr-left">🛡️ TÀU KIỂM NGƯ KN-201</span>
+      <span id="ownHpText" class="own-hp-num">1000 / 1000 HP</span>
+    </div>
+    <div class="own-hp-track">
+      <div id="ownHpTrail" class="own-hp-trail"></div>
+      <div id="ownHpFill" class="own-hp-fill"></div>
+      <div class="own-hp-segments"></div>
+    </div>
+    <div class="own-sub">
+      <span id="fleetStatusText">Đang đối đầu: 3 tàu địch</span>
+      <span id="barrelHeatText" style="color:var(--accent-cyan);">Nhiệt nòng: 0%</span>
+    </div>
+  </div>
+
+  <!-- INITIAL SETUP MODAL -->
+  <div id="camNotice">
+    <h3>Hệ Thống Huấn Luyện Bia Bắn Kiểm Ngư v7</h3>
+    <p id="camStatusText">
+      Tích hợp <strong>Hiệu chuẩn 4 góc (Homography)</strong>, <strong>Truy vết đường ngắm & Chẩn đoán lỗi</strong>, và <strong>Tàu dân sự Shoot / No-Shoot</strong>. Chọn <strong>Bật Camera</strong> để dùng Laser/Webcam hoặc <strong>Chạy Test</strong> để thử ngay bằng Chuột + SPACE.
+    </p>
+    <div class="modal-actions">
+      <button id="btnModalOpenCam" class="btn-cam">Bật Camera (Laser 4 Góc)</button>
+      <button id="btnModalMouseMode" class="btn-amber">Chạy Test (Chuột + SPACE)</button>
+    </div>
+  </div>
+
+  <!-- MISSION SUMMARY MODAL -->
+  <div id="missionOverlay">
+    <div id="missionBox" class="mission-box">
+      <h2 id="missionTitle" style="color:#ff1744;">TÀU KIỂM NGƯ BỊ VÔ HIỆU HÓA</h2>
+      <p id="missionSubtitle" style="font-size:12px;color:#cbd5e1;">Đội hình mục tiêu đã phá hủy giáp tàu ta.</p>
+      <div class="mission-stats">
+        <div class="ms-item"><div class="ms-lbl">Tổng điểm</div><div id="msScore" class="ms-val">0</div></div>
+        <div class="ms-item"><div class="ms-lbl">Tàu địch đã hạ</div><div id="msKills" class="ms-val" style="color:var(--accent-amber);">0</div></div>
+        <div class="ms-item"><div class="ms-lbl">Tỷ lệ trúng</div><div id="msAcc" class="ms-val" style="color:var(--accent-cyan);">0%</div></div>
+        <div class="ms-item"><div class="ms-lbl">Bắn nhầm dân sự</div><div id="msFF" class="ms-val" style="color:var(--accent-red);">0</div></div>
+      </div>
+      <div class="modal-actions">
+        <button id="btnMissionRestart" class="btn-cam">Tác Chiến Lại</button>
+        <button id="btnMissionClose">Đóng / Xem Kết Quả</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RECORDS MODAL -->
+  <div id="recordsModal">
+    <div class="rec-box">
+      <h3>
+        <span>Hồ Sơ Kết Quả Huấn Luyện Kiểm Ngư</span>
+        <button id="btnCloseRecords">Đóng</button>
+      </h3>
+      <div style="max-height:300px;overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Kiểm ngư viên</th>
+              <th>Vũ khí</th>
+              <th>Bài bắn</th>
+              <th>Điểm</th>
+              <th>Trúng</th>
+              <th>Bắn nhầm</th>
+              <th>Xếp loại</th>
+            </tr>
+          </thead>
+          <tbody id="recordsTableBody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:8px;">
+        <button id="btnClearRecords" style="color:var(--accent-red);">Xóa lịch sử</button>
+        <button id="btnExportCsv" class="btn-cam">Xuất file Excel (.CSV)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP BAR -->
+  <header id="topBar">
+    <div class="brand">
+      <div class="brand-badge"><div id="camLed" class="brand-dot"></div></div>
+      <div>
+        <h1>Mô Phỏng Bia Bắn Điện Tử Kiểm Ngư</h1>
+        <span>Hiệu chuẩn 4 góc • Truy vết đường ngắm • Shoot / No-Shoot</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <select id="aimModeSelect" title="Chế độ nhận diện ngắm bắn">
+        <option value="laser">Ngắm: Laser 4 góc (Homography)</option>
+        <option value="webcam">Ngắm: Webcam gắn súng (Tâm đỏ)</option>
+        <option value="mouse">Ngắm: Chuột + SPACE (Test)</option>
+      </select>
+      <select id="cameraSelect" title="Chọn Camera USB"><option value="">-- Chọn Camera --</option></select>
+      <button id="btnToggleCam" class="btn-cam">Bật Cam</button>
+      <button id="btnCalibrate" title="Hiệu chuẩn 4 góc màn hình (C)">4 Góc (C)</button>
+      <select id="modeSelect" title="Giới hạn thời gian">
+        <option value="free">TG: Tự do</option>
+        <option value="45">TG: 45s</option>
+        <option value="60">TG: 60s</option>
+        <option value="90">TG: 90s</option>
+      </select>
+      <select id="ammoModeSelect" title="Chế độ băng đạn">
+        <option value="weapon">Đạn: Theo súng</option>
+        <option value="0">Đạn: Vô hạn</option>
+      </select>
+      <button id="btnReload" title="Nạp đạn (R)">Nạp (R)</button>
+      <button id="btnPause" title="Tạm dừng giảng bình (P)">Dừng (P)</button>
+      <button id="btnProjector" title="Tăng tương phản máy chiếu (M)">Chiếu (M)</button>
+      <button id="btnTogglePanels" title="Ẩn/Hiện bảng điều khiển (H)">Rộng (H)</button>
+      <button id="btnRestart" class="btn-amber">Làm mới</button>
+    </div>
+  </header>
+
+  <!-- LEFT PANEL -->
+  <aside id="leftPanel">
+    <div class="card">
+      <div class="card-title">
+        <span>Trang bị vũ khí trên tàu</span>
+        <span id="weaponMagTag" style="color:var(--accent-green);font-size:9.5px;">50 VIÊN</span>
+      </div>
+      <div class="field">
+        <select id="weaponSelect">
+          <option value="m127" selected>Đại liên 12,7mm NSV (Bệ gắn boong ★)</option>
+          <option value="stv380">STV-380 (Súng trường tiêu chuẩn)</option>
+          <option value="stv215">STV-215 (Súng trường nòng ngắn)</option>
+          <option value="ak47">AK-47 / AKM (Tiểu liên truyền thống)</option>
+          <option value="k54">K54 / TT-33 (Súng ngắn quân dụng)</option>
+          <option value="k59">K59 / Makarov (Súng ngắn tự vệ)</option>
+        </select>
+      </div>
+      <div class="weapon-visual">
+        <span id="weaponDmgTag" class="weapon-dmg-tag">ST: 42</span>
+        <span id="weaponCaliber" class="weapon-caliber-tag">12,7×108mm</span>
+        <div id="weaponSvgHolder"></div>
+      </div>
+      <div class="recoil-bars">
+        <div class="bar-item">
+          <div class="bar-hdr"><span>Độ giật nảy nòng</span><span id="recoilValText" style="color:var(--accent-amber);">Rất mạnh (84%)</span></div>
+          <div class="bar-track"><div id="recoilBarFill" class="bar-fill" style="width:84%;background:linear-gradient(90deg,#00e676,#ffab00,#ff1744);"></div></div>
+        </div>
+        <div class="bar-item">
+          <div class="bar-hdr"><span>Độ ổn định & Hồi tâm</span><span id="stabilityValText" style="color:var(--accent-cyan);">Cao (80%)</span></div>
+          <div class="bar-track"><div id="stabilityBarFill" class="bar-fill" style="width:80%;background:linear-gradient(90deg,#00b0ff,#00e676);"></div></div>
+        </div>
+      </div>
+      <div id="weaponDescText" class="weapon-desc"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Kịch bản & Môi trường biển</span>
+        <span id="waveBadge" style="color:var(--accent-cyan);font-size:9.5px;">SÓNG CẤP 3</span>
+      </div>
+      <div class="field">
+        <div class="field-lbl">Bài huấn luyện</div>
+        <select id="scenarioSelect">
+          <option value="1">Bài 1: Cơ bản trên biển (Bia số 4)</option>
+          <option value="2">Bài 2: Mục tiêu di động (3 tuyến)</option>
+          <option value="3">Bài 3: Bia ẩn hiện phản xạ nhanh</option>
+          <option value="4">Bài 4: Tự vệ ban đêm (Đèn pha)</option>
+          <option value="5" selected>Bài 5: Đánh chặn tàu địch bắn trả ★</option>
+        </select>
+      </div>
+      <div class="field">
+        <div class="field-lbl">Thời tiết trên biển</div>
+        <select id="weatherSelect">
+          <option value="sunny" selected>Nắng đẹp (Biển xanh, chói sáng)</option>
+          <option value="cloudy">Âm u / Gió biển mạnh</option>
+          <option value="rain">Mưa giông & Chớp sét</option>
+          <option value="fog">Sương mù dày đặc</option>
+          <option value="night">Ban đêm (Đèn pha quét)</option>
+        </select>
+      </div>
+      <div class="field">
+        <div class="field-lbl"><span>Cấp sóng biển (Lắc tàu)</span><span id="waveVal">Cấp 3</span></div>
+        <input id="waveSlider" type="range" min="0" max="6" step="1" value="3" />
+      </div>
+      <div class="field">
+        <div class="field-lbl">Tốc độ mục tiêu</div>
+        <select id="difficultySelect">
+          <option value="0.7">Chậm (0.7x - Lính mới)</option>
+          <option value="1" selected>Tiêu chuẩn (1.0x)</option>
+          <option value="1.5">Nhanh (1.5x)</option>
+          <option value="2.1">Cơ động cao (2.1x)</option>
+        </select>
+      </div>
+
+      <div id="navalOptions">
+        <div class="field">
+          <div class="field-lbl"><span>Số lượng tàu địch (1–5)</span><span id="enemyCountVal" style="color:var(--accent-amber);font-weight:700;">3 chiếc</span></div>
+          <input id="enemyCountSlider" type="range" min="1" max="5" step="1" value="3" />
+        </div>
+        <div class="field">
+          <div class="field-lbl">Quỹ đạo đội hình</div>
+          <select id="shipPatternSelect">
+            <option value="random" selected>Ngẫu nhiên (Đa dạng tàu & hướng)</option>
+            <option value="approach">Tiến thẳng áp sát mũi tàu</option>
+            <option value="zigzag">Cơ động Zích-zắc né đạn</option>
+          </select>
+        </div>
+        <label class="check-row"><input id="chkEnemyFire" type="checkbox" checked /><span>Tàu địch bắn trả vào tàu mình</span></label>
+        <label class="check-row"><input id="chkCivilian" type="checkbox" checked /><span>Xen kẽ Tàu Dân Sự (Shoot / No-Shoot)</span></label>
+        <label class="check-row"><input id="chkWeakPointHud" type="checkbox" checked /><span>Hiện vòng chỉ thị điểm yếu</span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Hồ sơ kiểm ngư viên</span>
+        <span id="savedBadge" style="color:var(--accent-green);font-size:9.5px;">0 hồ sơ</span>
+      </div>
+      <div class="field"><input id="officerNameInput" type="text" placeholder="Họ tên / Số hiệu (VD: KN-08)" /></div>
+      <div style="display:flex;gap:6px;margin-top:5px;">
+        <button id="btnSaveRecord" class="btn-amber" style="flex:1;">Lưu kết quả</button>
+        <button id="btnOpenRecords" style="flex:1;">Xem hồ sơ</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- RIGHT PANEL -->
+  <aside id="sidePanel">
+    <div class="card">
+      <div class="card-title">
+        <span>Radar / Camera & Hiệu chuẩn</span>
+        <span id="camBadge" class="status-pill pill-err">TẮT</span>
+      </div>
+      <div class="cam-frame-wrap">
+        <canvas id="debugCanvas" width="320" height="240"></canvas>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px;font-size:10px;">
+        <span id="calibStatusLabel" style="color:var(--text-dim);">Chưa hiệu chuẩn 4 góc</span>
+        <span id="ffCounterLabel" style="color:#ff5252;font-weight:700;">Bắn nhầm: 0</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Chỉ số xạ kích</span>
+        <span id="ammoClockLabel" style="color:var(--accent-amber);font-weight:700;">∞ | Đạn: 50/50</span>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric"><div class="metric-label">Tổng điểm</div><div id="valScore" class="metric-val val-green">0</div></div>
+        <div class="metric"><div class="metric-label">Phát bắn</div><div id="valShots" class="metric-val val-cyan">0</div></div>
+        <div class="metric"><div class="metric-label">Trúng mục tiêu</div><div id="valAccuracy" class="metric-val">0%</div></div>
+        <div class="metric"><div id="metric4Label" class="metric-label">Tàu đã hạ</div><div id="valSpread" class="metric-val val-amber">0</div></div>
+      </div>
+    </div>
+
+    <!-- AIMING TRACE & COACHING DIAGNOSTICS -->
+    <div class="card">
+      <div class="card-title">
+        <span>Phân tích & Chẩn đoán lỗi</span>
+        <span id="stabilityScoreTag" style="color:var(--accent-green);font-size:9.5px;">Ổn định: --</span>
+      </div>
+      <div id="diagText" class="diag-box">
+        Bắn tối thiểu 1–3 phát để hệ thống phân tích độ rung tay, lỗi giật cò và quỹ đạo đường ngắm.
+      </div>
+      <div class="trace-legend">
+        <span><i class="dot-l" style="background:#38bdf8;"></i>Rê súng</span>
+        <span><i class="dot-l" style="background:#facc15;"></i>Giữ tâm</span>
+        <span><i class="dot-l" style="background:#ff1744;"></i>Siết cò</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <label class="check-row" style="margin-top:0;"><input id="chkShowTrace" type="checkbox" checked /><span>Hiện vệt ngắm</span></label>
+        <button id="btnReplayLast" class="btn-amber" style="padding:3px 8px;font-size:10.5px;">▶ Phát lại phát cuối</button>
+      </div>
+    </div>
+
+    <div class="card" style="flex:1;min-height:110px;display:flex;flex-direction:column;">
+      <div class="card-title">
+        <span>Nhật ký bắn (Click phát lại)</span>
+        <span id="rankTag" style="font-size:10px;color:var(--accent-green);">Xếp loại: --</span>
+      </div>
+      <div id="shotLog"><div style="color:var(--text-dim);font-size:10.5px;text-align:center;padding:8px;">Chưa có phát bắn</div></div>
+    </div>
+  </aside>
+
+  <div id="bottomHint">
+    <div class="hint-keys">
+      <span><kbd>SPACE</kbd> / Click: Bóp cò</span>
+      <span><kbd>C</kbd> Hiệu chuẩn 4 góc</span>
+      <span><kbd>P</kbd> Dừng giảng bình</span>
+      <span><kbd>R</kbd> Nạp đạn</span>
+      <span><kbd>1</kbd>–<kbd>5</kbd> Đổi bài</span>
+      <span><kbd>H</kbd> Rộng</span>
+      <span><kbd>M</kbd> Máy chiếu</span>
+    </div>
+    <span id="footerStatus" style="color:var(--accent-cyan);font-weight:600;">Vũ khí: Đại liên 12,7mm • Bài 5 • 3 tàu • Nắng đẹp</span>
+  </div>
+
+  <video id="videoInput" playsinline autoplay muted style="display:none;"></video>
+  <canvas id="procCanvas" width="320" height="240" style="display:none;"></canvas>
+
+  <script>
+    // Safe polyfill for Canvas roundRect on older browsers
+    if (!CanvasRenderingContext2D.prototype.roundRect) {
+      CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+        const rad = Math.min(r || 0, Math.abs(w) / 2, Math.abs(h) / 2);
+        this.moveTo(x + rad, y);
+        this.arcTo(x + w, y, x + w, y + h, rad);
+        this.arcTo(x + w, y + h, x, y + h, rad);
+        this.arcTo(x, y + h, x, y, rad);
+        this.arcTo(x, y, x + w, y, rad);
+        this.closePath();
+        return this;
+      };
+    }
+
+    // ===================== 1. WEAPONS & CONSTANTS =====================
+    const WEAPONS = {
+      m127: {
+        id: 'm127', name: 'Đại liên 12,7mm', caliber: '12,7×108mm', magSize: 50, damage: 42,
+        recoilPct: 84, recoilLabel: 'Rất mạnh (84%)', stabilityPct: 80, stabilityLabel: 'Cao (80%)',
+        kickY: -12, kickX: 4.0, recoveryRate: 0.145, pitchFreq: 102, isHeavyMount: true,
+        desc: 'Đại liên 12,7mm gắn bệ boong thép bọc giáp: Uy lực áp đảo xuyên vỏ xuồng cao tốc, tích hợp dây đạn 50 viên và kính ngắm quang học.',
+        svg: `<svg id="gunSvg" viewBox="0 0 320 95" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="mgSteel" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#5d728a"/><stop offset="50%" stop-color="#2c3a4c"/><stop offset="100%" stop-color="#111822"/></linearGradient></defs><path d="M135 55 L118 89 M152 55 L168 89 M143 55 L143 87" stroke="#475569" stroke-width="5" stroke-linecap="round"/><rect x="44" y="29" width="12" height="26" rx="2" fill="#1e293b" stroke="#64748b" stroke-width="1"/><line x1="56" y1="36" x2="66" y2="36" stroke="#94a3b8" stroke-width="2.5"/><line x1="56" y1="48" x2="66" y2="48" stroke="#94a3b8" stroke-width="2.5"/><rect x="66" y="27" width="112" height="25" rx="2" fill="url(#mgSteel)" stroke="#8aa3bf" stroke-width="1.2"/><rect x="112" y="16" width="26" height="10" rx="2" fill="#111827" stroke="#00d2ff" stroke-width="1.1"/><circle cx="132" cy="21" r="2.2" fill="#ff1744"/><path d="M174 14 L182 14 L185 66 L174 62 Z" fill="#334155" stroke="#94a3b8" stroke-width="1.2"/><rect x="92" y="52" width="38" height="24" rx="2" fill="#3f4d36" stroke="#849b72" stroke-width="1.1"/><line x1="106" y1="52" x2="106" y2="38" stroke="#fbbf24" stroke-width="5" stroke-dasharray="3 2"/><rect x="182" y="34" width="108" height="8" rx="1" fill="url(#mgSteel)" stroke="#7c96b5" stroke-width="1"/><path d="M290 31 L308 31 L308 45 L290 45 Z" fill="#0f172a" stroke="#ffab00" stroke-width="1.2"/></svg>`
+      },
+      stv380: {
+        id: 'stv380', name: 'STV-380', caliber: '7,62×39mm', magSize: 30, damage: 25,
+        recoilPct: 52, recoilLabel: 'Trung bình (52%)', stabilityPct: 82, stabilityLabel: 'Cao (82%)',
+        kickY: -10, kickX: 3.3, recoveryRate: 0.145, pitchFreq: 165, isHeavyMount: false,
+        desc: 'STV-380: Súng trường tấn công tiêu chuẩn, báng gập đầm chắc giúp kiểm soát độ giật tốt, hồi tâm nhanh khi điểm xạ.',
+        svg: `<svg id="gunSvg" viewBox="0 0 320 95" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="metalGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4b5e75"/><stop offset="100%" stop-color="#141c26"/></linearGradient></defs><path d="M16 32 L78 30 L78 44 L30 58 L14 58 Z" fill="#1b2634" stroke="#5c728d" stroke-width="1.2"/><rect x="78" y="27" width="102" height="19" rx="2" fill="url(#metalGrad)" stroke="#6c85a3" stroke-width="1.2"/><line x1="80" y1="25" x2="180" y2="25" stroke="#00d2ff" stroke-width="1.5" stroke-dasharray="4 2"/><path d="M180 28 L238 30 L238 44 L180 46 Z" fill="#18222f" stroke="#5c728d" stroke-width="1.2"/><rect x="238" y="32" width="54" height="5" fill="url(#metalGrad)" stroke="#6c85a3" stroke-width="1"/><rect x="292" y="30.5" width="14" height="8" rx="1" fill="#1e293b" stroke="#00d2ff" stroke-width="1"/><path d="M98 46 L114 46 L108 75 L91 73 Z" fill="#18222f" stroke="#5c728d" stroke-width="1.2"/><path d="M138 46 L162 46 Q170 68 182 86 L158 90 Q145 70 138 46 Z" fill="#18222f" stroke="#5c728d" stroke-width="1.2"/></svg>`
+      },
+      stv215: {
+        id: 'stv215', name: 'STV-215', caliber: '7,62×39mm', magSize: 30, damage: 22,
+        recoilPct: 68, recoilLabel: 'Khá mạnh (68%)', stabilityPct: 68, stabilityLabel: 'Khá (68%)',
+        kickY: -14, kickX: 5.2, recoveryRate: 0.115, pitchFreq: 185, isHeavyMount: false,
+        desc: 'STV-215: Carbine nòng ngắn 215mm cơ động cao trên boong tàu hẹp; nảy đầu nòng mạnh hơn STV-380.',
+        svg: `<svg id="gunSvg" viewBox="0 0 320 95" xmlns="http://www.w3.org/2000/svg"><path d="M28 32 L88 30 L88 43 L42 56 L26 56 Z" fill="#1b2634" stroke="#5c728d" stroke-width="1.2"/><rect x="88" y="27" width="98" height="19" rx="2" fill="#2c3e55" stroke="#6c85a3" stroke-width="1.2"/><path d="M186 28 L230 30 L230 44 L186 46 Z" fill="#18222f" stroke="#5c728d" stroke-width="1.2"/><rect x="230" y="32" width="26" height="5" fill="#3a4c63"/><rect x="256" y="30" width="16" height="9" rx="1.5" fill="#0f1722" stroke="#ffab00" stroke-width="1.1"/><path d="M108 46 L124 46 L118 75 L101 73 Z" fill="#18222f" stroke="#5c728d" stroke-width="1.2"/><path d="M148 46 L172 46 Q180 68 192 86 L168 90 Q155 70 148 46 Z" fill="#18222f" stroke="#5c728d" stroke-width="1.2"/></svg>`
+      },
+      ak47: {
+        id: 'ak47', name: 'AK-47 / AKM', caliber: '7,62×39mm', magSize: 30, damage: 29,
+        recoilPct: 78, recoilLabel: 'Mạnh (78%)', stabilityPct: 58, stabilityLabel: 'Trung bình (58%)',
+        kickY: -16, kickX: 6.8, recoveryRate: 0.1, pitchFreq: 148, isHeavyMount: false,
+        desc: 'AK-47 / AKM: Uy lực phá hủy vỏ tàu mạnh, độ giật lớn có xu hướng hất đầu nòng lên trên và lệch phải.',
+        svg: `<svg id="gunSvg" viewBox="0 0 320 95" xmlns="http://www.w3.org/2000/svg"><path d="M14 31 L78 30 L78 44 L22 62 L12 60 Z" fill="#784116" stroke="#c27d38" stroke-width="1.1"/><rect x="78" y="28" width="100" height="18" rx="2" fill="#2c3a4c" stroke="#64748b" stroke-width="1.2"/><path d="M178 26 L232 28 L232 45 L178 46 Z" fill="#784116" stroke="#c27d38" stroke-width="1.1"/><rect x="232" y="33" width="60" height="4.5" fill="#334155"/><path d="M98 46 L113 46 L107 75 L91 73 Z" fill="#784116" stroke="#c27d38" stroke-width="1.1"/><path d="M138 46 L162 46 Q172 69 185 87 L160 91 Q146 71 138 46 Z" fill="#2c3a4c" stroke="#64748b" stroke-width="1.2"/></svg>`
+      },
+      k54: {
+        id: 'k54', name: 'Súng ngắn K54', caliber: '7,62×25mm', magSize: 8, damage: 18,
+        recoilPct: 62, recoilLabel: 'Giật sắc (62%)', stabilityPct: 64, stabilityLabel: 'Khá (64%)',
+        kickY: -15, kickX: 2.5, recoveryRate: 0.135, pitchFreq: 235, isHeavyMount: false,
+        desc: 'Súng ngắn K54 (TT-33): Sơ tốc lớn, xuyên kính buồng lái tốt ở cự ly gần, băng đạn 8 viên.',
+        svg: `<svg id="gunSvg" viewBox="0 0 320 95" xmlns="http://www.w3.org/2000/svg"><path d="M95 20 L225 20 L228 24 L228 36 L95 36 Z" fill="#3a4c63" stroke="#7c96b5" stroke-width="1.3"/><path d="M100 36 L215 36 L212 43 L145 43 L135 84 L96 82 L106 44 Z" fill="#1b2636" stroke="#5c728d" stroke-width="1.2"/><circle cx="118" cy="61" r="6" fill="none" stroke="#ffab00" stroke-width="1"/></svg>`
+      },
+      k59: {
+        id: 'k59', name: 'Súng ngắn K59', caliber: '9×18mm', magSize: 8, damage: 15,
+        recoilPct: 40, recoilLabel: 'Êm, đầm (40%)', stabilityPct: 86, stabilityLabel: 'Rất cao (86%)',
+        kickY: -9, kickX: 1.8, recoveryRate: 0.175, pitchFreq: 215, isHeavyMount: false,
+        desc: 'Súng ngắn K59 (Makarov): Độ giật êm, hồi tâm cực nhanh, dễ bắn điểm xạ chuẩn xác vào điểm yếu.',
+        svg: `<svg id="gunSvg" viewBox="0 0 320 95" xmlns="http://www.w3.org/2000/svg"><path d="M102 22 L212 22 Q218 22 218 28 L218 37 L102 37 Z" fill="#36475c" stroke="#7c96b5" stroke-width="1.3"/><path d="M106 37 L206 37 L203 44 L146 44 L137 82 L102 80 L111 45 Z" fill="#1e293b" stroke="#5c728d" stroke-width="1.2"/><path d="M112 46 L137 46 L130 77 L105 76 Z" fill="#6b2810" stroke="#b45309" stroke-width="1.1"/></svg>`
+      }
+    };
+
+    const WEATHER_LABELS = { sunny: 'Nắng đẹp', cloudy: 'Âm u', rain: 'Mưa giông', fog: 'Sương mù', night: 'Ban đêm' };
+    const CALIB_CORNER_NAMES = ['Trên-Trái (Góc 1)', 'Trên-Phải (Góc 2)', 'Dưới-Phải (Góc 3)', 'Dưới-Trái (Góc 4)'];
+    const CALIB_KEY = 'kn_homography_calib_v7';
+
+    const ENEMY_SHIP_TYPES = [
+      { code: 'XUỒNG CAO TỐC', maxHp: 115, speed: 1.15, accentColor: '#ef4444', scaleFactor: 0.88, reward: 45, atkDmg: 18, burstCount: 2, fireBaseCd: 210 },
+      { code: 'TÀU VỎ SẮT',    maxHp: 195, speed: 0.80, accentColor: '#f97316', scaleFactor: 1.06, reward: 70, atkDmg: 26, burstCount: 2, fireBaseCd: 245 },
+      { code: 'TÀU BỌC GIÁP',  maxHp: 280, speed: 0.56, accentColor: '#dc2626', scaleFactor: 1.22, reward: 100, atkDmg: 36, burstCount: 3, fireBaseCd: 285 }
+    ];
+
+    // ===================== 2. GLOBAL STATE =====================
+    let currentWeapon = WEAPONS.m127;
+    let aimMode = 'laser'; // 'laser' | 'webcam' | 'mouse'
+    let camRunning = false;
+    let score = 0, shots = 0, hits = 0, shipsDestroyed = 0, friendlyFireCount = 0;
+    const shotHistory = [], hitPoints = [], diagSamples = [];
+
+    let scenario = 5, weather = 'sunny', seaLevel = 3, enemyCount = 3;
+    let enemyFireEnabled = true, civilianEnabled = true, showWeakPointHud = true, showTraceOverlay = true;
+    let shipPattern = 'random', gameMode = 'free', timeLeft = 60, timerInterval = null;
+    let gameOver = false, paused = false, speedMultiplier = 1, panelsHidden = false;
+    let ammoMode = 'weapon', ammoLeft = currentWeapon.magSize;
+
+    // Own Ship HP
+    const OWN_SHIP_MAX_HP = 1000;
+    let ownShipHp = OWN_SHIP_MAX_HP, ownShipDisplayHp = OWN_SHIP_MAX_HP, damageFlashAlpha = 0;
+
+    // Calibration / Homography state
+    let calibrating = false;
+    let calibCamPts = [];
+    let homographyH = null;
+    let lastLaserCamPt = null;
+    let lastDetectedTarget = null;
+
+    // Aiming & Trace Replay
+    let baseReticleOffset = { x: 0, y: 0 }, recoilShift = { x: 0, y: 0 };
+    let mousePos = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 };
+    let currentAim = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 };
+    const aimBuffer = [];
+    let activeReplay = null;
+
+    // Deck Gun & FX
+    let gunRecoilBack = 0, barrelHeat = 0, beltJitter = 0, shotFlashTimer = 0, muzzleFlashScreen = 0, screenShake = 0;
+    let lastMuzzlePos = { x: 0, y: 0 };
+    const tracerLines = [], shellCasings = [], particles = [], floatingTexts = [], rainDrops = [];
+    let lightningAlpha = 0, waveTick = 0;
+
+    // Entities
+    const targets = [], enemyShips = [], enemyProjectiles = [];
+    let shipWaveNumber = 1, civilianBoat = null, civilianSpawnCd = 160;
+
+    // DOM references
+    const gameCanvas = document.getElementById('gameCanvas'), gCtx = gameCanvas.getContext('2d');
+    const debugCanvas = document.getElementById('debugCanvas'), dCtx = debugCanvas.getContext('2d');
+    const procCanvas = document.getElementById('procCanvas'), pCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+    const videoEl = document.getElementById('videoInput');
+
+    const damageVignette = document.getElementById('damageVignette');
+    const hitBanner = document.getElementById('hitBanner');
+    const pauseBanner = document.getElementById('pauseBanner');
+    const calibBar = document.getElementById('calibBar');
+    const calibStepText = document.getElementById('calibStepText');
+    const calibStatusLabel = document.getElementById('calibStatusLabel');
+    const ffCounterLabel = document.getElementById('ffCounterLabel');
+
+    const ownShipHud = document.getElementById('ownShipHud');
+    const ownHpText = document.getElementById('ownHpText');
+    const ownHpFill = document.getElementById('ownHpFill');
+    const ownHpTrail = document.getElementById('ownHpTrail');
+    const fleetStatusText = document.getElementById('fleetStatusText');
+    const barrelHeatText = document.getElementById('barrelHeatText');
+
+    const aimModeSelect = document.getElementById('aimModeSelect');
+    const cameraSelect = document.getElementById('cameraSelect');
+    const btnToggleCam = document.getElementById('btnToggleCam');
+    const btnCalibrate = document.getElementById('btnCalibrate');
+    const btnPause = document.getElementById('btnPause');
+    const btnProjector = document.getElementById('btnProjector');
+    const camNotice = document.getElementById('camNotice');
+    const camStatusText = document.getElementById('camStatusText');
+    const camLed = document.getElementById('camLed');
+    const camBadge = document.getElementById('camBadge');
+
+    const weaponSelect = document.getElementById('weaponSelect');
+    const weaponSvgHolder = document.getElementById('weaponSvgHolder');
+    const weaponCaliber = document.getElementById('weaponCaliber');
+    const weaponDmgTag = document.getElementById('weaponDmgTag');
+    const weaponMagTag = document.getElementById('weaponMagTag');
+    const recoilValText = document.getElementById('recoilValText');
+    const recoilBarFill = document.getElementById('recoilBarFill');
+    const stabilityValText = document.getElementById('stabilityValText');
+    const stabilityBarFill = document.getElementById('stabilityBarFill');
+    const weaponDescText = document.getElementById('weaponDescText');
+
+    const scenarioSelect = document.getElementById('scenarioSelect');
+    const weatherSelect = document.getElementById('weatherSelect');
+    const waveSlider = document.getElementById('waveSlider');
+    const waveVal = document.getElementById('waveVal');
+    const waveBadge = document.getElementById('waveBadge');
+    const enemyCountSlider = document.getElementById('enemyCountSlider');
+    const enemyCountVal = document.getElementById('enemyCountVal');
+    const shipPatternSelect = document.getElementById('shipPatternSelect');
+    const chkEnemyFire = document.getElementById('chkEnemyFire');
+    const chkCivilian = document.getElementById('chkCivilian');
+    const chkWeakPointHud = document.getElementById('chkWeakPointHud');
+    const chkShowTrace = document.getElementById('chkShowTrace');
+    const navalOptions = document.getElementById('navalOptions');
+
+    const ammoModeSelect = document.getElementById('ammoModeSelect');
+    const ammoClockLabel = document.getElementById('ammoClockLabel');
+    const footerStatus = document.getElementById('footerStatus');
+
+    const valScore = document.getElementById('valScore');
+    const valShots = document.getElementById('valShots');
+    const valAccuracy = document.getElementById('valAccuracy');
+    const valSpread = document.getElementById('valSpread');
+    const metric4Label = document.getElementById('metric4Label');
+    const rankTag = document.getElementById('rankTag');
+    const shotLog = document.getElementById('shotLog');
+    const diagText = document.getElementById('diagText');
+    const stabilityScoreTag = document.getElementById('stabilityScoreTag');
+
+    const missionOverlay = document.getElementById('missionOverlay');
+    const missionBox = document.getElementById('missionBox');
+    const missionTitle = document.getElementById('missionTitle');
+    const missionSubtitle = document.getElementById('missionSubtitle');
+    const msScore = document.getElementById('msScore');
+    const msKills = document.getElementById('msKills');
+    const msAcc = document.getElementById('msAcc');
+    const msFF = document.getElementById('msFF');
+
+    // ===================== 3. 4-CORNER HOMOGRAPHY CALIBRATION =====================
+    function solveLinear8x8(A, b) {
+      const n = 8;
+      const M = A.map((row, i) => [...row, b[i]]);
+      for (let col = 0; col < n; col++) {
+        let pivot = col;
+        for (let r = col + 1; r < n; r++) {
+          if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
+        }
+        if (Math.abs(M[pivot][col]) < 1e-9) return null;
+        [M[col], M[pivot]] = [M[pivot], M[col]];
+        const div = M[col][col];
+        for (let c = col; c <= n; c++) M[col][c] /= div;
+        for (let r = 0; r < n; r++) {
+          if (r === col) continue;
+          const f = M[r][col];
+          for (let c = col; c <= n; c++) M[r][c] -= f * M[col][c];
+        }
+      }
+      return M.map(row => row[n]);
+    }
+
+    function computeHomography(srcPts, dstPts) {
+      const A = [], b = [];
+      for (let i = 0; i < 4; i++) {
+        const u = srcPts[i].x, v = srcPts[i].y;
+        const x = dstPts[i].x, y = dstPts[i].y;
+        A.push([u, v, 1, 0, 0, 0, -u * x, -v * x]); b.push(x);
+        A.push([0, 0, 0, u, v, 1, -u * y, -v * y]); b.push(y);
+      }
+      const h = solveLinear8x8(A, b);
+      return h ? [...h, 1] : null;
+    }
+
+    function applyHomographyToScreen(u, v) {
+      const w = gameCanvas.width, h = gameCanvas.height;
+      if (!homographyH) {
+        return { x: (u / procCanvas.width) * w, y: (v / procCanvas.height) * h };
+      }
+      const denom = homographyH[6] * u + homographyH[7] * v + 1;
+      if (Math.abs(denom) < 1e-6) return { x: w * 0.5, y: h * 0.5 };
+      const nx = (homographyH[0] * u + homographyH[1] * v + homographyH[2]) / denom;
+      const ny = (homographyH[3] * u + homographyH[4] * v + homographyH[5]) / denom;
+      return {
+        x: Math.max(0, Math.min(w, nx * w)),
+        y: Math.max(0, Math.min(h, ny * h))
+      };
+    }
+
+    function getCalibScreenNormalizedTargets() {
+      const padX = 28 / Math.max(400, gameCanvas.width);
+      const padY = 28 / Math.max(300, gameCanvas.height);
+      return [
+        { x: padX, y: padY },
+        { x: 1 - padX, y: padY },
+        { x: 1 - padX, y: 1 - padY },
+        { x: padX, y: 1 - padY }
+      ];
+    }
+
+    function saveCalibration(pts) {
+      const dst = getCalibScreenNormalizedTargets();
+      const H = computeHomography(pts, dst);
+      if (!H) {
+        showBanner('4 ĐIỂM BỊ TRÙNG/THẲNG HÀNG — HÃY CHẤM LẠI!', '#ff1744', 1800);
+        return false;
+      }
+      homographyH = H;
+      localStorage.setItem(CALIB_KEY, JSON.stringify({ pts, H }));
+      updateCalibBadge();
+      return true;
+    }
+
+    function loadSavedCalibration() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(CALIB_KEY) || 'null');
+        if (raw && raw.H && raw.pts && raw.pts.length === 4) {
+          calibCamPts = raw.pts;
+          homographyH = raw.H;
+        }
+      } catch {}
+      updateCalibBadge();
+    }
+
+    function updateCalibBadge() {
+      if (homographyH) {
+        calibStatusLabel.textContent = '✓ Đã hiệu chuẩn 4 góc (Homography)';
+        calibStatusLabel.style.color = '#00e676';
+        btnCalibrate.classList.add('btn-active');
+      } else {
+        calibStatusLabel.textContent = 'Chưa hiệu chuẩn 4 góc';
+        calibStatusLabel.style.color = '#7f93ad';
+        btnCalibrate.classList.remove('btn-active');
+      }
+    }
+
+    function startCalibration() {
+      calibrating = true;
+      calibCamPts = [];
+      calibBar.style.display = 'block';
+      updateCalibPrompt();
+      if (aimMode === 'mouse') setAimMode('laser');
+      showBanner('CHẾ ĐỘ HIỆU CHUẨN 4 GÓC: CLICK 4 GÓC TRÊN KHUNG CAM HOẶC CHIẾU LASER + SPACE', '#ffab00', 2400);
+    }
+
+    function stopCalibration() {
+      calibrating = false;
+      calibBar.style.display = 'none';
+    }
+
+    function updateCalibPrompt() {
+      const idx = calibCamPts.length;
+      if (idx < 4) {
+        calibStepText.innerHTML = `Bước ${idx + 1}/4: Click góc <strong>${CALIB_CORNER_NAMES[idx]}</strong> trong khung Camera bên phải (hoặc chiếu Laser vào góc nhấp nháy rồi nhấn <strong>SPACE</strong>).`;
+      }
+    }
+
+    function recordCalibPoint(camX, camY) {
+      if (!calibrating) return;
+      calibCamPts.push({ x: camX, y: camY });
+      playReloadSound();
+      if (calibCamPts.length >= 4) {
+        if (saveCalibration(calibCamPts)) {
+          stopCalibration();
+          showBanner('✓ HIỆU CHUẨN 4 GÓC THÀNH CÔNG! TỌA ĐỘ ĐÃ ĐỒNG BỘ', '#00e676', 2000);
+        } else {
+          calibCamPts = [];
+          updateCalibPrompt();
+        }
+      } else {
+        updateCalibPrompt();
+      }
+    }
+
+    debugCanvas.addEventListener('mousedown', e => {
+      if (!calibrating) return;
+      const rect = debugCanvas.getBoundingClientRect();
+      const u = ((e.clientX - rect.left) / rect.width) * procCanvas.width;
+      const v = ((e.clientY - rect.top) / rect.height) * procCanvas.height;
+      recordCalibPoint(u, v);
+    });
+
+    btnCalibrate.addEventListener('click', () => calibrating ? stopCalibration() : startCalibration());
+    document.getElementById('btnCalibReset').addEventListener('click', () => { calibCamPts = []; updateCalibPrompt(); });
+    document.getElementById('btnCalibClear').addEventListener('click', () => {
+      homographyH = null; calibCamPts = []; localStorage.removeItem(CALIB_KEY); updateCalibBadge();
+      showBanner('ĐÃ XÓA CẤU HÌNH HIỆU CHUẨN 4 GÓC', '#ffab00', 1200);
+    });
+    document.getElementById('btnCalibCancel').addEventListener('click', stopCalibration);
+
+    // ===================== 4. CAMERA & LASER DETECTION =====================
+    function detectLaserDotInFrame() {
+      const pw = procCanvas.width, ph = procCanvas.height;
+      if (videoEl.readyState !== videoEl.HAVE_ENOUGH_DATA) return null;
+      pCtx.drawImage(videoEl, 0, 0, pw, ph);
+      const d = pCtx.getImageData(0, 0, pw, ph).data;
+
+      let bestVal = 0, sumX = 0, sumY = 0, weightSum = 0;
+      for (let y = 0; y < ph; y += 2) {
+        for (let x = 0; x < pw; x += 2) {
+          const p = (y * pw + x) * 4;
+          const r = d[p], g = d[p + 1], b = d[p + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          const redScore = r - Math.max(g, b);
+          const sc = (lum > 235) ? lum * 1.15 : (r > 205 && redScore > 75 ? r + redScore : 0);
+          if (sc > bestVal) bestVal = sc;
+        }
+      }
+      if (bestVal < 235) return null;
+
+      const thresh = bestVal * 0.88;
+      for (let y = 0; y < ph; y += 2) {
+        for (let x = 0; x < pw; x += 2) {
+          const p = (y * pw + x) * 4;
+          const r = d[p], g = d[p + 1], b = d[p + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          const redScore = r - Math.max(g, b);
+          const sc = (lum > 235) ? lum * 1.15 : (r > 205 && redScore > 75 ? r + redScore : 0);
+          if (sc >= thresh) { sumX += x * sc; sumY += y * sc; weightSum += sc; }
+        }
+      }
+      if (weightSum <= 0) return null;
+      return { x: sumX / weightSum, y: sumY / weightSum };
+    }
+
+    function detectTargetNearWebcamReticle() {
+      const pw = procCanvas.width, ph = procCanvas.height;
+      if (videoEl.readyState !== videoEl.HAVE_ENOUGH_DATA) return null;
+      pCtx.drawImage(videoEl, 0, 0, pw, ph);
+      const d = pCtx.getImageData(0, 0, pw, ph).data;
+      const eff = getEffectiveReticleOffset();
+      const rx = pw / 2 + eff.x, ry = ph / 2 + eff.y;
+      const winR = 75;
+      const xMin = Math.max(0, Math.floor(rx - winR)), xMax = Math.min(pw - 1, Math.ceil(rx + winR));
+      const yMin = Math.max(0, Math.floor(ry - winR)), yMax = Math.min(ph - 1, Math.ceil(ry + winR));
+      const visited = new Uint8Array(pw * ph);
+      let bestTarget = null, bestScore = Infinity;
+      const isNaval = scenario === 5;
+
+      for (let y = yMin; y <= yMax; y += 2) {
+        for (let x = xMin; x <= xMax; x += 2) {
+          const idx = y * pw + x;
+          if (visited[idx]) continue;
+          const p = idx * 4;
+          const r = d[p], g = d[p + 1], b = d[p + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          const isMatch = isNaval ? ((r > 180 && r - b > 65) || lum > 220) : (lum > 155);
+          if (isMatch) {
+            const queue = [idx]; visited[idx] = 1;
+            let sumX = 0, sumY = 0, count = 0, minBx = x, maxBx = x, minBy = y, maxBy = y;
+            while (queue.length > 0 && count < 2800) {
+              const cur = queue.pop();
+              const cx = cur % pw, cy = (cur - cx) / pw;
+              sumX += cx; sumY += cy; count++;
+              if (cx < minBx) minBx = cx; if (cx > maxBx) maxBx = cx;
+              if (cy < minBy) minBy = cy; if (cy > maxBy) maxBy = cy;
+              const nbs = [cur - 1, cur + 1, cur - pw, cur + pw];
+              for (let n = 0; n < 4; n++) {
+                const nb = nbs[n];
+                if (nb < 0 || nb >= pw * ph || visited[nb]) continue;
+                const nx = nb % pw, ny = (nb - nx) / pw;
+                if (nx < xMin || nx > xMax || ny < yMin || ny > yMax) continue;
+                const np = nb * 4;
+                const nr = d[np], ng = d[np + 1], nbC = d[np + 2];
+                const nLum = 0.299 * nr + 0.587 * ng + 0.114 * nbC;
+                if (isNaval ? ((nr > 160 && nr - nbC > 55) || nLum > 205) : (nLum > 145)) {
+                  visited[nb] = 1; queue.push(nb);
+                }
+              }
+            }
+            const bw = maxBx - minBx + 1, bh = maxBy - minBy + 1, aspect = bw / Math.max(1, bh);
+            if (count >= 16 && count <= 2600 && aspect >= 0.45 && aspect <= 2.2) {
+              const centerX = sumX / count, centerY = sumY / count;
+              const distToReticle = Math.hypot(rx - centerX, ry - centerY);
+              if (distToReticle < bestScore) {
+                bestScore = distToReticle;
+                bestTarget = { x: centerX, y: centerY, r: Math.max(bw, bh) * 0.55, dist: distToReticle };
+              }
+            }
+          }
+        }
+      }
+      return bestTarget;
+    }
+
+    async function refreshWebcamList() {
+      try {
+        const tmp = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        tmp.getTracks().forEach(t => t.stop());
+        const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+        const prev = cameraSelect.value;
+        cameraSelect.innerHTML = '';
+        cams.forEach((c, i) => {
+          const opt = document.createElement('option');
+          opt.value = c.deviceId; opt.textContent = c.label || `Camera USB #${i + 1}`;
+          cameraSelect.appendChild(opt);
+        });
+        if (prev && cams.some(c => c.deviceId === prev)) cameraSelect.value = prev;
+      } catch (err) {
+        camStatusText.textContent = 'Không thể truy cập Camera: ' + err.message;
+      }
+    }
+
+    async function startWebcam() {
+      await refreshWebcamList();
+      if (videoEl.srcObject) videoEl.srcObject.getTracks().forEach(t => t.stop());
+      const id = cameraSelect.value || undefined;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { deviceId: id ? { exact: id } : undefined, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 } },
+          audio: false
+        });
+        videoEl.srcObject = stream;
+        await videoEl.play();
+        camRunning = true;
+        if (aimMode === 'mouse') setAimMode('laser');
+        camLed.classList.add('active');
+        btnToggleCam.textContent = 'Tắt Cam';
+        btnToggleCam.classList.add('running');
+        camBadge.textContent = aimMode === 'laser' ? 'LASER 4 GÓC' : 'WEBCAM SÚNG';
+        camBadge.className = 'status-pill pill-ok';
+        camNotice.style.display = 'none';
+      } catch (err) {
+        camNotice.style.display = 'block';
+        camStatusText.textContent = 'Lỗi mở Camera: ' + err.message + '. Hãy bấm "Chạy Test (Chuột + SPACE)".';
+      }
+    }
+
+    function stopWebcam() {
+      if (videoEl.srcObject) { videoEl.srcObject.getTracks().forEach(t => t.stop()); videoEl.srcObject = null; }
+      camRunning = false;
+      btnToggleCam.textContent = 'Bật Cam';
+      btnToggleCam.classList.remove('running');
+      if (aimMode !== 'mouse') {
+        camLed.classList.remove('active');
+        camBadge.textContent = 'TẮT';
+        camBadge.className = 'status-pill pill-err';
+      }
+    }
+
+    btnToggleCam.addEventListener('click', () => camRunning ? stopWebcam() : startWebcam());
+    document.getElementById('btnModalOpenCam').addEventListener('click', () => { setAimMode('laser'); startWebcam(); });
+    document.getElementById('btnModalMouseMode').addEventListener('click', () => {
+      setAimMode('mouse');
+      showBanner('RÊ CHUỘT NGẮM + SPACE/CLICK ĐỂ BẮN • CHÚ Ý TRÁNH TÀU DÂN SỰ!', '#00d2ff', 2200);
+    });
+    cameraSelect.addEventListener('change', () => { if (camRunning) startWebcam(); });
+
+    if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+      navigator.mediaDevices.enumerateDevices().then(devs => {
+        const cams = devs.filter(d => d.kind === 'videoinput');
+        if (cams.length > 0) {
+          cameraSelect.innerHTML = '';
+          cams.forEach((c, i) => {
+            const opt = document.createElement('option');
+            opt.value = c.deviceId; opt.textContent = c.label || `Camera USB #${i + 1}`;
+            cameraSelect.appendChild(opt);
+          });
+        }
+      }).catch(() => {});
+    }
+
+    // ===================== 5. AIMING TRACE & DIAGNOSTICS =====================
+    function recordAimSample(x, y) {
+      const now = performance.now();
+      aimBuffer.push({ x, y, t: now });
+      while (aimBuffer.length > 110 || (aimBuffer.length > 0 && now - aimBuffer[0].t > 1650)) {
+        aimBuffer.shift();
+      }
+    }
+
+    function analyzeShotTrace(trace, shotX, shotY, refX, refY) {
+      const now = trace.length ? trace[trace.length - 1].t : performance.now();
+      const holdPts = trace.filter(p => now - p.t >= 140 && now - p.t <= 650);
+      const triggerPts = trace.filter(p => now - p.t < 140);
+
+      let holdJitter = 0;
+      if (holdPts.length >= 2) {
+        const mx = holdPts.reduce((a, p) => a + p.x, 0) / holdPts.length;
+        const my = holdPts.reduce((a, p) => a + p.y, 0) / holdPts.length;
+        holdJitter = holdPts.reduce((a, p) => a + Math.hypot(p.x - mx, p.y - my), 0) / holdPts.length;
+      }
+
+      let triggerJerk = 0;
+      if (triggerPts.length >= 2) {
+        const p0 = triggerPts[0], p1 = triggerPts[triggerPts.length - 1];
+        triggerJerk = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+      }
+
+      const dx = refX !== null ? shotX - refX : 0;
+      const dy = refY !== null ? shotY - refY : 0;
+      diagSamples.push({ dx, dy, holdJitter, triggerJerk });
+      if (diagSamples.length > 12) diagSamples.shift();
+      updateCoachingPanel();
+    }
+
+    function updateCoachingPanel() {
+      if (diagSamples.length === 0) return;
+      const n = diagSamples.length;
+      const avgJitter = diagSamples.reduce((a, b) => a + b.holdJitter, 0) / n;
+      const avgJerk = diagSamples.reduce((a, b) => a + b.triggerJerk, 0) / n;
+      const avgDx = diagSamples.reduce((a, b) => a + b.dx, 0) / n;
+      const avgDy = diagSamples.reduce((a, b) => a + b.dy, 0) / n;
+
+      const stabilityPct = Math.max(15, Math.min(99, Math.round(100 - avgJitter * 1.4 - avgJerk * 0.9)));
+      stabilityScoreTag.textContent = `Ổn định: ${stabilityPct}%`;
+      stabilityScoreTag.style.color = stabilityPct >= 75 ? '#00e676' : (stabilityPct >= 50 ? '#ffab00' : '#ff5252');
+
+      let msg = '', cls = 'ok';
+      if (friendlyFireCount > 0 && shotHistory[0] && shotHistory[0].logClass === 'pts-pen') {
+        msg = '🚨 Lỗi kỷ luật nhận diện: Vừa bắn nhầm Tàu Dân Sự! Quan sát kỹ cờ xanh & không có tháp pháo trước khi siết cò.';
+        cls = 'err';
+      } else if (avgJerk > 24) {
+        const dir = avgDy > 10 ? (avgDx < -8 ? 'thấp-trái' : 'thấp') : (avgDx > 10 ? 'phải' : 'lệch tâm');
+        msg = `⚠ Lỗi giật cò (${dir}): Điểm ngắm nhảy ${avgJerk.toFixed(0)}px trong 0,15s cuối. Siết cò từ từ, tránh giật ngón trỏ.`;
+        cls = 'err';
+      } else if (avgJitter > 22) {
+        msg = `⚠ Đường ngắm rung (${avgJitter.toFixed(0)}px): Tì chắc báng súng vào vai và nín thở nhịp ngắn 2 giây trước khi bắn.`;
+        cls = 'warn';
+      } else if (seaLevel >= 3 && Math.abs(avgDy) > 22) {
+        msg = `⚠ Lệch dọc theo sóng cấp ${seaLevel}: Bóp cò vào thời điểm mũi tàu dừng tại đỉnh hoặc đáy sóng.`;
+        cls = 'warn';
+      } else if (Math.abs(avgDx) > 26 && scenario === 5) {
+        msg = `💡 Mục tiêu di động lệch ngang (${avgDx > 0 ? 'trước mũi' : 'sau đuôi'}): Căn lượng đón đều theo tốc độ cơ động tàu địch.`;
+        cls = 'warn';
+      } else {
+        msg = `✓ Đường ngắm ổn định (${stabilityPct}%), siết cò êm. Tiếp tục duy trì nhịp bắn điểm xạ.`;
+        cls = 'ok';
+      }
+      diagText.textContent = msg;
+      diagText.className = `diag-box ${cls}`;
+    }
+
+    function startTraceReplay(item) {
+      if (!item || !item.trace || item.trace.length < 2) {
+        showBanner('PHÁT BẮN NÀY CHƯA CÓ VỆT ĐƯỜNG NGẮM', '#ffab00', 1000);
+        return;
+      }
+      activeReplay = {
+        trace: item.trace, shotX: item.shotX, shotY: item.shotY,
+        startTime: performance.now(), duration: 2400
+      };
+      showBanner(`▶ PHÁT LẠI VỆT NGẮM PHÁT #${item.num}`, '#00d2ff', 1400);
+    }
+
+    function drawAimingTraceOverlay(ctx) {
+      if (!showTraceOverlay && !activeReplay) return;
+
+      if (activeReplay) {
+        const elapsed = performance.now() - activeReplay.startTime;
+        const tProg = Math.min(1, elapsed / 1500);
+        const fade = elapsed > 1800 ? Math.max(0, 1 - (elapsed - 1800) / 600) : 1;
+        if (elapsed >= activeReplay.duration) { activeReplay = null; return; }
+
+        const pts = activeReplay.trace;
+        const maxIdx = Math.max(1, Math.floor(pts.length * tProg));
+        const endT = pts[pts.length - 1].t;
+
+        ctx.save();
+        ctx.globalAlpha = fade;
+        for (let i = 1; i < maxIdx; i++) {
+          const dt = endT - pts[i].t;
+          ctx.strokeStyle = dt < 140 ? '#ff1744' : (dt < 650 ? '#facc15' : '#38bdf8');
+          ctx.lineWidth = dt < 140 ? 4 : (dt < 650 ? 3 : 2);
+          ctx.beginPath(); ctx.moveTo(pts[i - 1].x, pts[i - 1].y); ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke();
+        }
+        const cur = pts[Math.min(pts.length - 1, maxIdx - 1)];
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(cur.x, cur.y, 5, 0, Math.PI * 2); ctx.fill();
+
+        if (tProg >= 0.98) {
+          ctx.strokeStyle = '#ff1744'; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.arc(activeReplay.shotX, activeReplay.shotY, 13, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = '#ff1744'; ctx.beginPath(); ctx.arc(activeReplay.shotX, activeReplay.shotY, 4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (aimBuffer.length >= 2 && (aimMode === 'mouse' || (aimMode === 'laser' && lastLaserCamPt))) {
+        const endT = aimBuffer[aimBuffer.length - 1].t;
+        ctx.save();
+        for (let i = 1; i < aimBuffer.length; i++) {
+          const dt = endT - aimBuffer[i].t;
+          if (dt > 1100) continue;
+          ctx.globalAlpha = Math.max(0.05, (1 - dt / 1100) * 0.55);
+          ctx.strokeStyle = dt < 140 ? '#ff1744' : (dt < 550 ? '#facc15' : '#38bdf8');
+          ctx.lineWidth = dt < 140 ? 2.5 : 1.6;
+          ctx.beginPath(); ctx.moveTo(aimBuffer[i - 1].x, aimBuffer[i - 1].y); ctx.lineTo(aimBuffer[i].x, aimBuffer[i].y); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    document.getElementById('btnReplayLast').addEventListener('click', () => {
+      if (shotHistory.length > 0) startTraceReplay(shotHistory[0]);
+      else showBanner('CHƯA CÓ PHÁT BẮN NÀO ĐỂ PHÁT LẠI', '#ffab00', 1000);
+    });
+    chkShowTrace.addEventListener('change', e => { showTraceOverlay = e.target.checked; });
+
+    // ===================== 6. CIVILIAN BOAT (SHOOT / NO-SHOOT) =====================
+    function spawnCivilianBoat() {
+      const fromLeft = Math.random() > 0.5;
+      civilianBoat = {
+        dist: 75 + Math.random() * 65,
+        lateralNorm: fromLeft ? -1.05 : 1.05,
+        lateralVel: (fromLeft ? 1 : -1) * (0.0042 + Math.random() * 0.0022),
+        x: 0, y: 0, scale: 0.6,
+        bobPhase: Math.random() * Math.PI * 2,
+        hitFlash: 0, hitbox: null
+      };
+    }
+
+    function updateCivilianBoat(horizonY, waveRoll, wavePitch) {
+      if (!civilianEnabled) { civilianBoat = null; return; }
+      if (!civilianBoat) {
+        civilianSpawnCd -= speedMultiplier;
+        if (civilianSpawnCd <= 0) {
+          spawnCivilianBoat();
+          civilianSpawnCd = 260 + Math.random() * 180;
+        }
+        return;
+      }
+      if (civilianBoat.hitFlash > 0) civilianBoat.hitFlash--;
+      civilianBoat.lateralNorm += civilianBoat.lateralVel * speedMultiplier;
+      if (Math.abs(civilianBoat.lateralNorm) > 1.18) { civilianBoat = null; return; }
+
+      const bounds = getPlayableBounds();
+      const centerX = (bounds.left + bounds.right) * 0.5;
+      const halfSpan = (bounds.right - bounds.left) * 0.45;
+      const seaBottom = gameCanvas.height * 0.72;
+      const depthT = Math.max(0, Math.min(1, (230 - civilianBoat.dist) / 200));
+      const persp = Math.pow(depthT, 1.38);
+
+      civilianBoat.bobPhase += 0.055 + seaLevel * 0.011;
+      const bob = Math.sin(civilianBoat.bobPhase) * (2 + seaLevel * 2) * (0.4 + persp * 0.7);
+      civilianBoat.x = centerX + civilianBoat.lateralNorm * halfSpan + waveRoll * 0.35;
+      civilianBoat.y = horizonY + 14 + persp * (seaBottom - horizonY - 22) + bob + wavePitch * 0.3;
+      civilianBoat.scale = 0.28 + persp * 0.88;
+    }
+
+    function drawCivilianBoat(ctx) {
+      if (!civilianBoat) return;
+      const b = civilianBoat, s = b.scale, x = b.x, y = b.y;
+      const dir = b.lateralVel >= 0 ? 1 : -1;
+      const tilt = Math.sin(b.bobPhase * 0.9) * (0.02 + seaLevel * 0.01);
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(tilt);
+
+      ctx.fillStyle = 'rgba(235, 248, 255, 0.42)';
+      ctx.beginPath(); ctx.ellipse(-dir * 18 * s, 8 * s, 72 * s, 11 * s, 0, 0, Math.PI * 2); ctx.fill();
+
+      ctx.scale(dir, 1);
+      ctx.beginPath();
+      ctx.moveTo(-66 * s, -16 * s); ctx.lineTo(54 * s, -18 * s); ctx.lineTo(76 * s, -26 * s);
+      ctx.lineTo(56 * s, 8 * s); ctx.lineTo(-56 * s, 8 * s);
+      ctx.closePath();
+      ctx.fillStyle = b.hitFlash > 0 ? '#fca5a5' : '#1d4ed8';
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = Math.max(1, 1.5 * s); ctx.stroke();
+
+      ctx.fillStyle = '#f8fafc'; ctx.fillRect(-58 * s, -15 * s, 114 * s, 4 * s);
+      ctx.fillStyle = '#dc2626'; ctx.fillRect(-56 * s, 2 * s, 112 * s, 6 * s);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(54 * s, -10 * s, 4 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(55 * s, -10 * s, 1.8 * s, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = '#f1f5f9'; ctx.fillRect(-34 * s, -44 * s, 44 * s, 28 * s); ctx.strokeRect(-34 * s, -44 * s, 44 * s, 28 * s);
+      ctx.fillStyle = '#0284c7'; ctx.fillRect(-38 * s, -47 * s, 52 * s, 5 * s);
+      ctx.fillStyle = '#0ea5e9'; ctx.fillRect(-26 * s, -38 * s, 12 * s, 9 * s); ctx.fillRect(-10 * s, -38 * s, 14 * s, 9 * s);
+
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = Math.max(1.2, 2 * s);
+      ctx.beginPath(); ctx.moveTo(-12 * s, -47 * s); ctx.lineTo(-12 * s, -84 * s); ctx.moveTo(-12 * s, -72 * s); ctx.lineTo(36 * s, -54 * s); ctx.stroke();
+
+      ctx.fillStyle = '#00e676';
+      ctx.beginPath(); ctx.moveTo(-12 * s, -84 * s); ctx.lineTo(-34 * s, -79 * s + Math.sin(waveTick * 7) * 3 * s); ctx.lineTo(-12 * s, -73 * s); ctx.closePath(); ctx.fill();
+      ctx.restore();
+
+      b.hitbox = { x: x - 72 * s, y: y - 54 * s, w: 144 * s, h: 66 * s };
+
+      ctx.save();
+      const bw = 114, bh = 18;
+      ctx.fillStyle = 'rgba(3, 28, 18, 0.86)'; ctx.strokeStyle = '#00e676'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.roundRect(x - bw / 2, y - 92 * s - 14, bw, bh, 5); ctx.fill(); ctx.stroke();
+      ctx.font = 'bold 9.5px monospace'; ctx.fillStyle = '#69f0ae'; ctx.textAlign = 'center';
+      ctx.fillText('⚓ DÂN SỰ • KHÔNG BẮN', x, y - 92 * s - 2);
+      ctx.restore();
+    }
+
+    // ===================== 7. ENEMY FLEET (1–5 SHIPS) & 3D-LIKE HULL + TWIN TURRET =====================
+    function computeSlotLateral(slotIdx, total) {
+      if (total <= 1) return 0;
+      const spread = total === 2 ? 0.56 : (total === 3 ? 0.72 : (total === 4 ? 0.80 : 0.86));
+      return -spread + (slotIdx / (total - 1)) * (spread * 2);
+    }
+
+    function createEnemyShip(slotIdx, totalSlots, staggerDist = null) {
+      let typeIdx = shipPattern === 'random' ? Math.floor(Math.random() * ENEMY_SHIP_TYPES.length)
+        : (shipPattern === 'zigzag' ? (shipWaveNumber + slotIdx) % 2 : (shipWaveNumber + slotIdx) % ENEMY_SHIP_TYPES.length);
+      let pattern = shipPattern === 'random' ? ['approach', 'zigzag', 'strafe'][Math.floor(Math.random() * 3)] : shipPattern;
+      const cfg = ENEMY_SHIP_TYPES[typeIdx];
+      const baseLat = computeSlotLateral(slotIdx, totalSlots);
+      const fireScale = 0.72 + enemyCount * 0.25;
+
+      return {
+        ...cfg, id: shipWaveNumber++, slotIdx, baseLat,
+        hp: cfg.maxHp, displayHp: cfg.maxHp,
+        dist: staggerDist !== null ? staggerDist : (165 + Math.random() * 65),
+        lateralNorm: baseLat + (Math.random() - 0.5) * 0.14,
+        lateralVel: (Math.random() > 0.5 ? 1 : -1) * (0.003 + Math.random() * 0.0032),
+        pattern, x: gameCanvas.width * 0.5, y: gameCanvas.height * 0.42, scale: 0.25,
+        bobPhase: Math.random() * Math.PI * 2, hitFlash: 0, engineSlowTimer: 0,
+        muzzleFlash: 0, turretRecoil: 0,
+        fireCooldown: Math.round((cfg.fireBaseCd * (0.65 + Math.random() * 0.6)) * fireScale),
+        fireMaxCd: Math.round(cfg.fireBaseCd * fireScale),
+        telegraphTimer: 0, state: 'approaching', sinkProgress: 0, hitboxes: null
+      };
+    }
+
+    function syncEnemyFleet(forceRespawn = false) {
+      if (forceRespawn) { enemyShips.length = 0; enemyProjectiles.length = 0; civilianBoat = null; }
+      while (enemyShips.length > enemyCount) {
+        let farIdx = 0, maxD = -1;
+        enemyShips.forEach((sh, i) => { if (sh.dist > maxD) { maxD = sh.dist; farIdx = i; } });
+        enemyShips.splice(farIdx, 1);
+      }
+      enemyShips.forEach((sh, i) => { sh.slotIdx = i; sh.baseLat = computeSlotLateral(i, enemyCount); });
+      while (enemyShips.length < enemyCount) {
+        const idx = enemyShips.length;
+        enemyShips.push(createEnemyShip(idx, enemyCount, Math.min(230, 125 + idx * 24 + Math.random() * 35)));
+      }
+      updateOwnShipHud();
+    }
+
+    function fireEnemyVolley(ship) {
+      const w = gameCanvas.width, h = gameCanvas.height, s = ship.scale;
+      const leftMuzzle = { x: ship.x - 9 * s, y: ship.y - 25 * s };
+      const rightMuzzle = { x: ship.x + 9 * s, y: ship.y - 25 * s };
+      ship.muzzleFlash = 9; ship.turretRecoil = 1.0;
+      spawnParticle(leftMuzzle.x, leftMuzzle.y, 'spark');
+      spawnParticle(rightMuzzle.x, rightMuzzle.y, 'spark');
+      playEnemyShotSound(ship.dist);
+
+      for (let b = 0; b < ship.burstCount; b++) {
+        const m = b % 2 === 0 ? leftMuzzle : rightMuzzle;
+        const distFactor = Math.max(0.55, Math.min(1.15, ship.dist / 160));
+        enemyProjectiles.push({
+          startX: m.x, startY: m.y,
+          targetX: w * 0.5 + (Math.random() - 0.5) * 190,
+          targetY: h - 75 + (Math.random() - 0.5) * 45,
+          curX: m.x, curY: m.y, progress: -b * 0.14,
+          speed: 0.024 / distFactor, dmg: Math.round(ship.atkDmg / ship.burstCount)
+        });
+      }
+    }
+
+    function updateEnemyFleet(horizonY, waveRoll, wavePitch) {
+      const bounds = getPlayableBounds();
+      const centerX = (bounds.left + bounds.right) * 0.5;
+      const halfSpan = (bounds.right - bounds.left) * 0.42;
+      const seaBottom = gameCanvas.height * 0.72;
+      const fireScale = 0.72 + enemyCount * 0.25;
+
+      for (let i = enemyShips.length - 1; i >= 0; i--) {
+        const ship = enemyShips[i];
+        ship.displayHp += (ship.hp - ship.displayHp) * 0.14;
+        if (ship.hitFlash > 0) ship.hitFlash--;
+        if (ship.muzzleFlash > 0) ship.muzzleFlash--;
+        if (ship.engineSlowTimer > 0) ship.engineSlowTimer--;
+
+        if (ship.state === 'sinking') {
+          ship.sinkProgress += 0.013; ship.y += 0.55;
+          if (Math.random() < 0.4) spawnParticle(ship.x + (Math.random() - 0.5) * 75 * ship.scale, ship.y - 8 * ship.scale, 'smoke');
+          if (ship.sinkProgress >= 1) enemyShips[i] = createEnemyShip(ship.slotIdx, enemyCount, 200 + Math.random() * 35);
+          continue;
+        }
+
+        const effSpeed = ship.speed * speedMultiplier * (ship.engineSlowTimer > 0 ? 0.55 : 1.0);
+        const minHoldDist = 30 + (ship.slotIdx % 3) * 6;
+        if (ship.dist > minHoldDist) ship.dist = Math.max(minHoldDist, ship.dist - (ship.pattern === 'strafe' ? 0.11 : 0.19) * effSpeed);
+
+        const driftMax = enemyCount === 1 ? 0.75 : (enemyCount <= 3 ? 0.24 : 0.14);
+        if (ship.pattern === 'approach') {
+          ship.lateralNorm = ship.baseLat + Math.sin(waveTick * 0.8 + ship.id) * driftMax * 0.5;
+        } else {
+          ship.lateralNorm += ship.lateralVel * effSpeed * (enemyCount === 1 ? 1.8 : 1.0);
+          if (ship.lateralNorm > ship.baseLat + driftMax || ship.lateralNorm < ship.baseLat - driftMax) ship.lateralVel *= -1;
+          if (Math.random() < 0.01) ship.lateralVel *= -1;
+        }
+        ship.lateralNorm = Math.max(-0.92, Math.min(0.92, ship.lateralNorm));
+
+        const depthT = Math.max(0, Math.min(1, (230 - ship.dist) / 200));
+        const persp = Math.pow(depthT, 1.38);
+        ship.bobPhase += 0.052 + seaLevel * 0.011;
+        const shipBob = Math.sin(ship.bobPhase) * (1.8 + seaLevel * 2.1) * (0.35 + persp * 0.85);
+
+        ship.x = centerX + ship.lateralNorm * halfSpan * (0.55 + 0.45 * persp) + waveRoll * 0.35;
+        ship.y = horizonY + 14 + persp * (seaBottom - horizonY - 22) + shipBob + wavePitch * 0.3;
+        ship.scale = (0.24 + persp * 1.02) * ship.scaleFactor;
+
+        const hpPct = ship.hp / ship.maxHp;
+        if (hpPct < 0.65 && Math.random() < (hpPct < 0.3 ? 0.42 : 0.16)) spawnParticle(ship.x + (Math.random() - 0.5) * 35 * ship.scale, ship.y - 22 * ship.scale, 'smoke');
+        if (hpPct < 0.35 && Math.random() < 0.35) spawnParticle(ship.x + (Math.random() - 0.5) * 28 * ship.scale, ship.y - 16 * ship.scale, 'fire');
+
+        if (enemyFireEnabled && !gameOver) {
+          if (ship.telegraphTimer > 0) {
+            ship.telegraphTimer--;
+            if (ship.telegraphTimer === 0) {
+              fireEnemyVolley(ship);
+              const closeBoost = ship.dist < 60 ? 0.72 : 1.0;
+              ship.fireMaxCd = Math.round(ship.fireBaseCd * fireScale * closeBoost * (0.85 + Math.random() * 0.3));
+              ship.fireCooldown = ship.fireMaxCd;
+            }
+          } else {
+            ship.fireCooldown -= speedMultiplier;
+            if (ship.fireCooldown <= 0) ship.telegraphTimer = 58;
+          }
+        } else {
+          ship.telegraphTimer = 0;
+        }
+      }
+
+      for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+        const pr = enemyProjectiles[i];
+        pr.progress += pr.speed;
+        if (pr.progress >= 1) { applyDamageToOwnShip(pr.dmg, pr.targetX, pr.targetY); enemyProjectiles.splice(i, 1); continue; }
+        if (pr.progress >= 0) {
+          pr.curX = pr.startX + (pr.targetX - pr.startX) * pr.progress;
+          pr.curY = pr.startY + (pr.targetY - pr.startY) * Math.pow(pr.progress, 1.35) - Math.sin(pr.progress * Math.PI) * 18;
+        }
+      }
+    }
+
+    function drawEnemyShip(ctx, ship) {
+      const s = ship.scale, x = ship.x, y = ship.y;
+      const sinkOffset = ship.state === 'sinking' ? ship.sinkProgress * 64 * s : 0;
+      const tiltAngle = Math.sin(ship.bobPhase * 0.85) * (0.018 + seaLevel * 0.012) + (ship.state === 'sinking' ? ship.sinkProgress * 0.38 : 0);
+
+      ship.turretRecoil = (ship.turretRecoil || 0) * 0.82;
+      if (ship.turretRecoil < 0.02) ship.turretRecoil = 0;
+      const rec = ship.turretRecoil;
+
+      let shipAlpha = weather === 'fog' ? Math.max(0.24, Math.min(1, 0.24 + Math.max(0, (230 - ship.dist) / 200) * 0.96)) : (weather === 'night' ? 0.9 : 1);
+      const isNight = weather === 'night', isSunny = weather === 'sunny';
+      const hullLight = ship.hitFlash > 0 ? '#fecaca' : (isNight ? '#243244' : (isSunny ? '#64748b' : '#4b5563'));
+      const hullDark  = ship.hitFlash > 0 ? '#fca5a5' : (isNight ? '#0d1726' : '#1e293b');
+      const superLight = isNight ? '#334155' : (isSunny ? '#94a3b8' : '#64748b');
+      const superDark  = isNight ? '#111b2a' : '#334155';
+
+      // Water reflection
+      if (ship.state !== 'sinking') {
+        ctx.save();
+        ctx.globalAlpha = 0.32 * shipAlpha;
+        const aoGrad = ctx.createRadialGradient(x, y + 7 * s, 6 * s, x, y + 10 * s, 108 * s);
+        aoGrad.addColorStop(0, 'rgba(2, 8, 18, 0.9)'); aoGrad.addColorStop(1, 'rgba(2, 8, 18, 0)');
+        ctx.fillStyle = aoGrad; ctx.beginPath(); ctx.ellipse(x, y + 8 * s, 105 * s, 16 * s, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#07111f';
+        for (let r = 0; r < 8; r++) {
+          const rw = (86 - r * 8) * s;
+          const wob = Math.sin(waveTick * 5.2 + r * 0.9 + ship.id) * (3.5 + seaLevel) * s;
+          ctx.globalAlpha = (0.26 - r * 0.026) * shipAlpha;
+          ctx.fillRect(x - rw + wob, y + 8 * s + r * 5.5 * s, rw * 2, 4.8 * s);
+        }
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.globalAlpha = shipAlpha;
+      ctx.translate(x, y + sinkOffset);
+      ctx.rotate(tiltAngle);
+
+      // Bow Spray & Wake
+      if (ship.state !== 'sinking') {
+        const sp = 0.85 + 0.15 * Math.sin(waveTick * 6.5 + ship.id);
+        const wg = ctx.createRadialGradient(0, 8 * s, 8 * s, 0, 12 * s, 134 * s);
+        wg.addColorStop(0, 'rgba(240, 250, 255, 0.84)'); wg.addColorStop(0.45, 'rgba(186, 230, 253, 0.35)'); wg.addColorStop(1, 'rgba(148, 210, 245, 0)');
+        ctx.fillStyle = wg; ctx.beginPath(); ctx.ellipse(0, 11 * s, 130 * s, 18 * s, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(240, 249, 255, 0.74)';
+        [-1, 1].forEach(side => {
+          ctx.beginPath();
+          ctx.moveTo(side * 4 * s, 7 * s);
+          ctx.quadraticCurveTo(side * 34 * s, (-15 - seaLevel * 1.6) * s * sp, side * 76 * s, 4 * s);
+          ctx.quadraticCurveTo(side * 36 * s, 14 * s, side * 4 * s, 11 * s);
+          ctx.closePath(); ctx.fill();
+        });
+      }
+
+      // Red anti-fouling lower hull
+      ctx.beginPath();
+      ctx.moveTo(-78 * s, -2 * s); ctx.lineTo(0, 11 * s); ctx.lineTo(78 * s, -2 * s);
+      ctx.lineTo(66 * s, 12 * s); ctx.lineTo(0, 16 * s); ctx.lineTo(-66 * s, 12 * s);
+      ctx.closePath(); ctx.fillStyle = '#6b1414'; ctx.fill();
+
+      // V-Bow 3D Hull Left (shaded) & Right (lit)
+      ctx.strokeStyle = '#0a1019'; ctx.lineWidth = Math.max(1, 1.4 * s);
+      ctx.beginPath();
+      ctx.moveTo(0, 10 * s); ctx.lineTo(-78 * s, -2 * s); ctx.lineTo(-98 * s, -28 * s); ctx.lineTo(-30 * s, -34 * s); ctx.lineTo(0, -37 * s);
+      ctx.closePath(); ctx.fillStyle = hullDark; ctx.fill(); ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(0, 10 * s); ctx.lineTo(78 * s, -2 * s); ctx.lineTo(98 * s, -28 * s); ctx.lineTo(30 * s, -34 * s); ctx.lineTo(0, -37 * s);
+      ctx.closePath(); ctx.fillStyle = hullLight; ctx.fill(); ctx.stroke();
+
+      ctx.strokeStyle = isSunny ? 'rgba(226, 232, 240, 0.58)' : 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = Math.max(1, 2 * s);
+      ctx.beginPath(); ctx.moveTo(0, -37 * s); ctx.lineTo(0, 10 * s); ctx.stroke();
+
+      ctx.fillStyle = ship.accentColor;
+      ctx.beginPath();
+      ctx.moveTo(0, -16 * s); ctx.lineTo(-86 * s, -12 * s); ctx.lineTo(-89 * s, -16 * s);
+      ctx.lineTo(0, -20 * s); ctx.lineTo(89 * s, -16 * s); ctx.lineTo(86 * s, -12 * s);
+      ctx.closePath(); ctx.fill();
+
+      [-42, 42].forEach(ax => {
+        ctx.fillStyle = '#0b111c'; ctx.beginPath(); ctx.ellipse(ax * s, -17 * s, 4.5 * s, 3.2 * s, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = Math.max(0.8, 1.4 * s);
+        ctx.beginPath(); ctx.moveTo(ax * s, -16 * s); ctx.lineTo(ax * s, -7 * s); ctx.stroke();
+      });
+
+      // Engine Block & Exhausts (Right Weak Point)
+      const engX = 46 * s, engY = -44 * s;
+      ctx.fillStyle = ship.engineSlowTimer > 0 ? '#c2410c' : superDark;
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = Math.max(1, 1.3 * s);
+      ctx.beginPath(); ctx.roundRect(26 * s, -52 * s, 38 * s, 21 * s, 2 * s); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath(); ctx.moveTo(35 * s, -52 * s); ctx.lineTo(39 * s, -68 * s); ctx.lineTo(48 * s, -68 * s); ctx.lineTo(46 * s, -52 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // Multi-tier Superstructure + Bridge + Radar Mast + SATCOM
+      ctx.beginPath(); ctx.moveTo(-42 * s, -32 * s); ctx.lineTo(-34 * s, -60 * s); ctx.lineTo(0, -64 * s); ctx.lineTo(0, -35 * s); ctx.closePath(); ctx.fillStyle = superDark; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -64 * s); ctx.lineTo(34 * s, -60 * s); ctx.lineTo(42 * s, -32 * s); ctx.lineTo(0, -35 * s); ctx.closePath(); ctx.fillStyle = superLight; ctx.fill(); ctx.stroke();
+
+      [-33, 33].forEach(lx => { ctx.fillStyle = '#ea580c'; ctx.beginPath(); ctx.roundRect((lx - 5) * s, -48 * s, 10 * s, 5 * s, 2 * s); ctx.fill(); });
+
+      ctx.fillStyle = superDark; ctx.fillRect(-38 * s, -73 * s, 38 * s, 13 * s);
+      ctx.fillStyle = superLight; ctx.fillRect(0, -73 * s, 38 * s, 13 * s);
+      ctx.strokeStyle = '#0f172a'; ctx.strokeRect(-38 * s, -73 * s, 76 * s, 13 * s);
+
+      ctx.fillStyle = isNight ? '#fde047' : (isSunny ? '#0284c7' : '#0f2942');
+      [-26, -15, -4, 7, 18].forEach(wx => ctx.fillRect(wx * s, -70 * s, 8.5 * s, 6.5 * s));
+
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = Math.max(1.1, 2 * s);
+      ctx.beginPath();
+      ctx.moveTo(-10 * s, -73 * s); ctx.lineTo(-4 * s, -112 * s);
+      ctx.moveTo(10 * s, -73 * s); ctx.lineTo(4 * s, -112 * s);
+      ctx.moveTo(-8 * s, -88 * s); ctx.lineTo(8 * s, -88 * s);
+      ctx.moveTo(-6 * s, -100 * s); ctx.lineTo(6 * s, -100 * s);
+      ctx.stroke();
+
+      ctx.fillStyle = isNight ? '#94a3b8' : '#e2e8f0';
+      ctx.beginPath(); ctx.arc(-14 * s, -78 * s, 4.5 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(14 * s, -78 * s, 4.5 * s, 0, Math.PI * 2); ctx.fill();
+
+      const radarW = Math.cos(waveTick * 4.5 + ship.id) * 20 * s;
+      ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = Math.max(1.8, 3 * s);
+      ctx.beginPath(); ctx.moveTo(-radarW, -96 * s); ctx.lineTo(radarW, -96 * s); ctx.stroke();
+
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath(); ctx.moveTo(0, -112 * s); ctx.lineTo(-18 * s - seaLevel * 1.4 * s, -109 * s + Math.sin(waveTick * 7 + ship.id) * 4 * s); ctx.lineTo(0, -103 * s); ctx.closePath(); ctx.fill();
+
+      [-64, 64].forEach(sx => {
+        ctx.fillStyle = '#334155'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = Math.max(0.8, 1.2 * s);
+        ctx.beginPath(); ctx.roundRect((sx - 8.5) * s, -37 * s, 17 * s, 12 * s, 3 * s); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#0f172a'; ctx.fillRect((sx - 2.2) * s, -32 * s, 4.4 * s, 11 * s);
+      });
+
+      // HEAVY FORWARD TWIN-BARREL ARMORED TURRET
+      ctx.save();
+      ctx.translate(0, -34 * s);
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(-21 * s, -2 * s, 42 * s, 10 * s);
+
+      const turGrad = ctx.createLinearGradient(-29 * s, -25 * s, 29 * s, 0);
+      turGrad.addColorStop(0, '#0f172a'); turGrad.addColorStop(0.55, '#475569'); turGrad.addColorStop(1, isSunny ? '#94a3b8' : '#334155');
+      ctx.fillStyle = turGrad; ctx.strokeStyle = '#0b1019'; ctx.lineWidth = Math.max(1.2, 1.8 * s);
+      ctx.beginPath();
+      ctx.moveTo(-29 * s, -1 * s); ctx.lineTo(-24 * s, -20 * s); ctx.lineTo(-11 * s, -26 * s);
+      ctx.lineTo(11 * s, -26 * s); ctx.lineTo(24 * s, -20 * s); ctx.lineTo(29 * s, -1 * s);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = ship.accentColor; ctx.fillRect(-22 * s, -16 * s, 44 * s, 3.2 * s);
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(-9 * s, -30 * s, 18 * s, 5.5 * s);
+      ctx.fillStyle = ship.telegraphTimer > 0 ? '#ff1744' : '#38bdf8'; ctx.fillRect(-6 * s, -28.5 * s, 12 * s, 2.2 * s);
+      ctx.fillStyle = '#070b12'; ctx.fillRect(-16 * s, -12 * s, 32 * s, 10 * s);
+
+      const barrelPush = (1 - rec * 0.45);
+      [-9, 9].forEach(bx => {
+        const bEndY = (14 * barrelPush - 3) * s;
+        ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = Math.max(0.9, 1.3 * s);
+        ctx.beginPath(); ctx.roundRect((bx - 4.8) * s, -12 * s, 9.6 * s, bEndY + 12 * s, 2.5 * s); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.ellipse(bx * s, bEndY, 5.8 * s, 4.3 * s, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#cbd5e1'; ctx.stroke();
+        ctx.fillStyle = '#020408'; ctx.beginPath(); ctx.ellipse(bx * s, bEndY + 0.5 * s, 3.2 * s, 2.4 * s, 0, 0, Math.PI * 2); ctx.fill();
+
+        if (ship.muzzleFlash > 0) {
+          const mfR = (22 + ship.muzzleFlash * 3.4) * s;
+          const mg = ctx.createRadialGradient(bx * s, bEndY + 2 * s, 1, bx * s, bEndY + 2 * s, mfR);
+          mg.addColorStop(0, '#ffffff'); mg.addColorStop(0.32, '#fde047'); mg.addColorStop(0.7, 'rgba(249, 115, 22, 0.78)'); mg.addColorStop(1, 'rgba(249, 115, 22, 0)');
+          ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(bx * s, bEndY + 2 * s, mfR, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+      ctx.restore();
+
+      if (ship.state === 'approaching' && showWeakPointHud) {
+        const pulse = 0.6 + 0.4 * Math.sin(waveTick * 6);
+        ctx.strokeStyle = `rgba(255, 23, 68, ${pulse})`; ctx.lineWidth = Math.max(1.3, 2 * s);
+        ctx.beginPath(); ctx.arc(0, -64 * s, 16 * s, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 23, 68, 0.85)'; ctx.beginPath(); ctx.arc(0, -64 * s, Math.max(2.2, 3.8 * s), 0, Math.PI * 2); ctx.fill();
+
+        ctx.strokeStyle = `rgba(255, 171, 0, ${pulse})`; ctx.lineWidth = Math.max(1.1, 1.7 * s);
+        ctx.beginPath(); ctx.arc(engX, engY, 12 * s, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 171, 0, 0.85)'; ctx.beginPath(); ctx.arc(engX, engY, Math.max(1.8, 2.8 * s), 0, Math.PI * 2); ctx.fill();
+      }
+
+      if (ship.state === 'approaching' && ship.telegraphTimer > 0) {
+        const blink = Math.floor(ship.telegraphTimer / 5) % 2 === 0;
+        ctx.strokeStyle = blink ? 'rgba(255, 23, 68, 0.95)' : 'rgba(255, 214, 0, 0.95)';
+        ctx.lineWidth = Math.max(1.5, 2.5 * s);
+        ctx.beginPath(); ctx.arc(0, -34 * s, (21 + (58 - ship.telegraphTimer) * 0.25) * s, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+
+      ship.hitboxes = {
+        bridge: { cx: x, cy: y - 64 * s, r: Math.max(18, 24 * s) },
+        engine: { cx: x + 46 * s, cy: y - 44 * s, r: Math.max(14, 19 * s) },
+        hull:   { x: x - 98 * s, y: y - 92 * s, w: 196 * s, h: 108 * s }
+      };
+
+      if (ship.state !== 'sinking') {
+        const barW = Math.max(92, Math.min(172, 136 * s)), barH = 8;
+        const bx = x - barW / 2, by = y - 118 * s - 26;
+        ctx.save();
+        ctx.fillStyle = 'rgba(6, 12, 22, 0.86)';
+        ctx.strokeStyle = ship.telegraphTimer > 0 ? '#ff1744' : (ship.dist < 55 ? '#ffab00' : 'rgba(0, 210, 255, 0.55)');
+        ctx.lineWidth = ship.telegraphTimer > 0 ? 1.8 : 1.1;
+        ctx.beginPath(); ctx.roundRect(bx - 5, by - 17, barW + 10, 35, 5); ctx.fill(); ctx.stroke();
+
+        ctx.font = 'bold 9.5px monospace';
+        ctx.fillStyle = '#e2e8f0'; ctx.textAlign = 'left'; ctx.fillText(`#${ship.id} ${ship.code.split(' ')[0]}`, bx, by - 5);
+        ctx.textAlign = 'right'; ctx.fillStyle = ship.dist < 55 ? '#ff5252' : '#00d2ff'; ctx.fillText(`${Math.round(ship.dist)}m`, bx + barW, by - 5);
+
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(bx, by, barW, barH);
+        ctx.fillStyle = '#fbbf24'; ctx.fillRect(bx, by, barW * Math.max(0, ship.displayHp / ship.maxHp), barH);
+        const hpRatio = Math.max(0, ship.hp / ship.maxHp);
+        ctx.fillStyle = hpRatio > 0.55 ? '#00e676' : (hpRatio > 0.28 ? '#ffab00' : '#ff1744');
+        ctx.fillRect(bx, by, barW * hpRatio, barH);
+
+        if (enemyFireEnabled) {
+          const cdPct = ship.telegraphTimer > 0 ? 1 : Math.max(0, Math.min(1, 1 - ship.fireCooldown / Math.max(1, ship.fireMaxCd)));
+          ctx.fillStyle = '#1e293b'; ctx.fillRect(bx, by + barH + 2, barW, 3);
+          ctx.fillStyle = ship.telegraphTimer > 0 ? '#ff1744' : '#f59e0b';
+          ctx.fillRect(bx, by + barH + 2, barW * cdPct, 3);
+        }
+        if (ship.telegraphTimer > 0) {
+          const blink = Math.floor(ship.telegraphTimer / 5) % 2 === 0;
+          ctx.font = '900 11px sans-serif'; ctx.textAlign = 'center';
+          ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText('⚠ SẮP BẮN!', x, by - 22);
+          ctx.fillStyle = blink ? '#ff1744' : '#ffff00'; ctx.fillText('⚠ SẮP BẮN!', x, by - 22);
+        }
+        ctx.restore();
+      }
+    }
+
+    // ===================== 8. OCEAN, WEATHER & DECK GUN =====================
+    function drawRealisticOcean(ctx, w, h, horizonY) {
+      const seaGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+      let cFar, cDeep, cCrest;
+      if (weather === 'sunny') { cFar = [24, 130, 185]; cDeep = [4, 38, 66]; cCrest = [120, 215, 238]; seaGrad.addColorStop(0, '#2a8ec0'); seaGrad.addColorStop(0.32, '#056396'); seaGrad.addColorStop(1, '#04243e'); }
+      else if (weather === 'cloudy') { cFar = [74, 96, 120]; cDeep = [12, 24, 42]; cCrest = [150, 175, 200]; seaGrad.addColorStop(0, '#4a627a'); seaGrad.addColorStop(0.35, '#203a56'); seaGrad.addColorStop(1, '#0b1829'); }
+      else if (weather === 'fog') { cFar = [138, 156, 175]; cDeep = [22, 38, 56]; cCrest = [190, 205, 220]; seaGrad.addColorStop(0, '#8ba0b4'); seaGrad.addColorStop(0.4, '#435b72'); seaGrad.addColorStop(1, '#14263a'); }
+      else if (weather === 'rain') { cFar = [36, 52, 68]; cDeep = [5, 13, 25]; cCrest = [110, 140, 165]; seaGrad.addColorStop(0, '#243547'); seaGrad.addColorStop(0.42, '#0f2438'); seaGrad.addColorStop(1, '#040c18'); }
+      else { cFar = [12, 28, 50]; cDeep = [2, 6, 14]; cCrest = [65, 105, 155]; seaGrad.addColorStop(0, '#0c1d34'); seaGrad.addColorStop(0.45, '#051022'); seaGrad.addColorStop(1, '#02060e'); }
+      ctx.fillStyle = seaGrad; ctx.fillRect(-120, horizonY - 2, w + 240, h - horizonY + 140);
+
+      const numBands = 20, stepX = 40;
+      const sunX = weather === 'sunny' ? w * 0.62 : (weather === 'night' ? w * 0.36 : -999);
+      for (let i = 0; i < numBands; i++) {
+        const t = i / (numBands - 1);
+        const yBase = horizonY + Math.pow(t, 1.9) * (h - horizonY + 12);
+        const amp = (1.1 + seaLevel * 2.1) * (0.14 + t * 1.15);
+        const f1 = 0.014 - t * 0.006, f2 = 0.031 - t * 0.014;
+        const p1 = waveTick * (1.25 + t * 2.3) + i * 1.45, p2 = waveTick * (0.85 + t * 1.5) - i * 2.1;
+
+        const r = Math.round(cFar[0] * (1 - t) + cDeep[0] * t);
+        const g = Math.round(cFar[1] * (1 - t) + cDeep[1] * t);
+        const b = Math.round(cFar[2] * (1 - t) + cDeep[2] * t);
+
+        ctx.beginPath();
+        const pts = [];
+        for (let x = -100; x <= w + 100; x += stepX) {
+          const wy = yBase + Math.sin(x * f1 + p1) * amp + Math.sin(x * f2 + p2) * amp * 0.42;
+          pts.push({ x, y: wy });
+          if (x === -100) ctx.moveTo(x, wy); else ctx.lineTo(x, wy);
+        }
+        ctx.lineTo(w + 100, h + 140); ctx.lineTo(-100, h + 140); ctx.closePath();
+        const shim = Math.sin(i * 0.9 + waveTick * 1.6) * 8;
+        ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, r + shim))}, ${Math.max(0, Math.min(255, g + shim + (weather === 'sunny' ? 5 : 0)))}, ${Math.max(0, Math.min(255, b + shim))})`;
+        ctx.fill();
+
+        ctx.beginPath();
+        for (let j = 0; j < pts.length; j++) { if (j === 0) ctx.moveTo(pts[j].x, pts[j].y); else ctx.lineTo(pts[j].x, pts[j].y); }
+        ctx.strokeStyle = `rgba(${cCrest[0]}, ${cCrest[1]}, ${cCrest[2]}, ${Math.min(0.4, (0.09 + seaLevel * 0.024) * (0.35 + t * 0.75))})`;
+        ctx.lineWidth = 0.8 + t * 1.9; ctx.stroke();
+
+        if (seaLevel >= 2 && i > 3) {
+          const capTh = 0.86 - seaLevel * 0.06;
+          ctx.fillStyle = `rgba(235, 248, 255, ${0.18 + seaLevel * 0.06})`;
+          for (let j = 1; j < pts.length - 1; j++) {
+            if (Math.sin(j * 1.9 + i * 3.1 + waveTick * 1.2) > capTh) {
+              ctx.beginPath(); ctx.ellipse(pts[j].x, pts[j].y + 1, (10 + t * 20), 1.3 + t * 2, 0, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+        }
+        if (sunX > 0) {
+          const glintColW = 55 + t * 230, gCol = weather === 'sunny' ? '255, 250, 210' : '210, 232, 255';
+          for (let gi = 0; gi < 4; gi++) {
+            const off = Math.sin(i * 4.7 + gi * 2.3 + waveTick * (2.6 + gi * 0.35)) * glintColW * 0.55;
+            const gw = (6 + t * 20) * (0.5 + 0.5 * Math.sin(waveTick * 5 + gi + i));
+            if (gw > 3) {
+              ctx.fillStyle = `rgba(${gCol}, ${Math.max(0, (weather === 'sunny' ? 0.35 : 0.22) * (1 - Math.abs(off) / glintColW))})`;
+              ctx.fillRect(sunX + off - gw / 2, yBase + Math.sin((sunX + off) * f1 + p1) * amp, gw, 1.3 + t * 1.8);
+            }
+          }
+        }
+      }
+
+      const hazeCol = weather === 'sunny' ? '186, 230, 253' : (weather === 'cloudy' ? '148, 163, 184' : (weather === 'fog' ? '203, 213, 225' : (weather === 'rain' ? '51, 65, 85' : '15, 33, 58')));
+      const hz = ctx.createLinearGradient(0, horizonY - 26, 0, horizonY + 46);
+      hz.addColorStop(0, `rgba(${hazeCol}, 0)`); hz.addColorStop(0.45, `rgba(${hazeCol}, ${weather === 'fog' ? 0.85 : 0.5})`); hz.addColorStop(1, `rgba(${hazeCol}, 0)`);
+      ctx.fillStyle = hz; ctx.fillRect(-120, horizonY - 26, w + 240, 72);
+    }
+
+    function drawNavalScene(ctx, w, h, waveRoll, wavePitch) {
+      const horizonY = h * 0.40 + wavePitch * 1.1;
+      ctx.save();
+      ctx.translate(w / 2, horizonY); ctx.rotate(waveRoll * 0.0014); ctx.translate(-w / 2, -horizonY);
+
+      const skyGrad = ctx.createLinearGradient(0, -100, 0, horizonY + 30);
+      if (weather === 'sunny') { skyGrad.addColorStop(0, '#0a4482'); skyGrad.addColorStop(0.55, '#2da4e8'); skyGrad.addColorStop(1, '#c3e9ff'); }
+      else if (weather === 'cloudy') { skyGrad.addColorStop(0, '#1e293b'); skyGrad.addColorStop(0.58, '#475569'); skyGrad.addColorStop(1, '#94a3b8'); }
+      else if (weather === 'rain') { skyGrad.addColorStop(0, '#070b14'); skyGrad.addColorStop(0.55, '#1e293b'); skyGrad.addColorStop(1, '#334155'); }
+      else if (weather === 'fog') { skyGrad.addColorStop(0, '#475569'); skyGrad.addColorStop(0.55, '#94a3b8'); skyGrad.addColorStop(1, '#cbd5e1'); }
+      else { skyGrad.addColorStop(0, '#020617'); skyGrad.addColorStop(0.6, '#071326'); skyGrad.addColorStop(1, '#0f213a'); }
+      ctx.fillStyle = skyGrad; ctx.fillRect(-120, -120, w + 240, horizonY + 150);
+
+      if (weather === 'sunny') {
+        const sx = w * 0.62, sy = horizonY - h * 0.19;
+        const sg = ctx.createRadialGradient(sx, sy, 8, sx, sy, 165);
+        sg.addColorStop(0, 'rgba(255, 254, 232, 1)'); sg.addColorStop(0.2, 'rgba(254, 240, 138, 0.7)'); sg.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sx, sy, 165, 0, Math.PI * 2); ctx.fill();
+      } else if (weather === 'night') {
+        ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.arc(w * 0.36, horizonY - h * 0.21, 15, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        for (let i = 0; i < 42; i++) ctx.fillRect((i * 197) % w, (i * 73) % Math.max(40, horizonY - 25), (i % 3 === 0) ? 2 : 1.1, (i % 3 === 0) ? 2 : 1.1);
+      }
+      if (weather !== 'night') {
+        for (let i = 0; i < 6; i++) {
+          const cx = ((i * 290 + waveTick * (7 + seaLevel * 2.4)) % (w + 380)) - 190, cy = 62 + (i % 3) * 44, cw = 90 + (i % 3) * 34;
+          ctx.fillStyle = weather === 'sunny' ? 'rgba(255,255,255,0.34)' : 'rgba(15,23,42,0.36)';
+          ctx.beginPath(); ctx.ellipse(cx, cy, cw, 19, 0, 0, Math.PI * 2); ctx.ellipse(cx - cw * 0.38, cy - 8, cw * 0.45, 16, 0, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      drawRealisticOcean(ctx, w, h, horizonY);
+      ctx.restore();
+
+      if (!gameOver && !paused) {
+        updateEnemyFleet(horizonY, waveRoll, wavePitch);
+        updateCivilianBoat(horizonY, waveRoll, wavePitch);
+      }
+
+      const allVessels = enemyShips.map(s => ({ kind: 'enemy', dist: s.dist, obj: s }));
+      if (civilianBoat) allVessels.push({ kind: 'civilian', dist: civilianBoat.dist, obj: civilianBoat });
+      allVessels.sort((a, b) => b.dist - a.dist);
+      for (const v of allVessels) {
+        if (v.kind === 'enemy') drawEnemyShip(ctx, v.obj);
+        else drawCivilianBoat(ctx);
+      }
+
+      drawTracerLines(ctx);
+      drawIncomingProjectiles(ctx);
+
+      if (weather === 'fog') {
+        const fg = ctx.createLinearGradient(0, horizonY - 85, 0, h * 0.78);
+        fg.addColorStop(0, 'rgba(203, 213, 225, 0.68)'); fg.addColorStop(0.45, 'rgba(203, 213, 225, 0.36)'); fg.addColorStop(1, 'rgba(203, 213, 225, 0.04)');
+        ctx.fillStyle = fg; ctx.fillRect(0, 0, w, h);
+      }
+      if (weather === 'rain') {
+        ctx.save(); ctx.strokeStyle = 'rgba(186, 230, 253, 0.38)'; ctx.lineWidth = 1.15; ctx.beginPath();
+        for (const r of rainDrops) {
+          if (!paused) { r.x -= (2.8 + seaLevel * 0.9); r.y += r.spd; }
+          if (r.y > h) { r.y = -20; r.x = Math.random() * (w + 150); }
+          if (r.x < -20) r.x = w + 20;
+          ctx.moveTo(r.x, r.y); ctx.lineTo(r.x - 4.5, r.y + r.len);
+        }
+        ctx.stroke(); ctx.restore();
+        if (!paused && Math.random() < 0.004) lightningAlpha = 0.5;
+        if (lightningAlpha > 0) { ctx.fillStyle = `rgba(224, 242, 254, ${lightningAlpha})`; ctx.fillRect(0, 0, w, h); lightningAlpha = Math.max(0, lightningAlpha - 0.045); }
+      }
+      if (weather === 'night') {
+        const bx = Math.max(120, Math.min(w - 120, currentAim.x)), by = Math.max(horizonY, Math.min(h * 0.72, currentAim.y));
+        ctx.save();
+        const cg = ctx.createLinearGradient(w * 0.5, h - 55, bx, by);
+        cg.addColorStop(0, 'rgba(254, 249, 195, 0.24)'); cg.addColorStop(0.75, 'rgba(254, 249, 195, 0.1)'); cg.addColorStop(1, 'rgba(254, 249, 195, 0)');
+        ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(w * 0.5 - 24, h - 55); ctx.lineTo(bx - 125, by); ctx.lineTo(bx + 125, by); ctx.lineTo(w * 0.5 + 24, h - 55); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+
+      drawOwnShipBowAndDeck(ctx, w, h, waveRoll, wavePitch);
+      drawMountedDeckGun(ctx, w, h, waveRoll, wavePitch);
+    }
+
+    function drawIncomingProjectiles(ctx) {
+      for (const pr of enemyProjectiles) {
+        if (pr.progress < 0) continue;
+        const size = 2.5 + pr.progress * 7.5, tp = Math.max(0, pr.progress - 0.12);
+        const tx = pr.startX + (pr.targetX - pr.startX) * tp, ty = pr.startY + (pr.targetY - pr.startY) * Math.pow(tp, 1.35) - Math.sin(tp * Math.PI) * 18;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 115, 22, 0.78)'; ctx.lineWidth = Math.max(1.5, size * 0.65);
+        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(pr.curX, pr.curY); ctx.stroke();
+        const g = ctx.createRadialGradient(pr.curX, pr.curY, 0.5, pr.curX, pr.curY, size * 1.4);
+        g.addColorStop(0, '#fff'); g.addColorStop(0.45, '#fde047'); g.addColorStop(1, 'rgba(255, 23, 68, 0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(pr.curX, pr.curY, size * 1.4, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawOwnShipBowAndDeck(ctx, w, h, waveRoll, wavePitch) {
+      ctx.save(); ctx.translate(-waveRoll * 0.65, -wavePitch * 0.5);
+      const deckTop = h - 102;
+      const dg = ctx.createLinearGradient(0, deckTop, 0, h);
+      dg.addColorStop(0, '#273549'); dg.addColorStop(0.5, '#111c2d'); dg.addColorStop(1, '#040912');
+      ctx.beginPath(); ctx.moveTo(w * 0.16, h + 25); ctx.lineTo(w * 0.34, deckTop + 20); ctx.lineTo(w * 0.5, deckTop); ctx.lineTo(w * 0.66, deckTop + 20); ctx.lineTo(w * 0.84, h + 25); ctx.closePath();
+      ctx.fillStyle = dg; ctx.fill();
+      ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(w * 0.18, h + 15); ctx.lineTo(w * 0.34, deckTop + 20); ctx.lineTo(w * 0.5, deckTop); ctx.lineTo(w * 0.66, deckTop + 20); ctx.lineTo(w * 0.82, h + 15); ctx.stroke();
+      ctx.strokeStyle = '#0284c7'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(w * 0.21, h + 15); ctx.lineTo(w * 0.35, deckTop + 27); ctx.lineTo(w * 0.5, deckTop + 8); ctx.lineTo(w * 0.65, deckTop + 27); ctx.lineTo(w * 0.79, h + 15); ctx.stroke();
+      ctx.fillStyle = 'rgba(0, 210, 255, 0.32)'; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('KN-201 • BỆ HỎA LỰC MŨI TÀU', w * 0.5, h - 18);
+      ctx.restore();
+    }
+
+    function drawMountedDeckGun(ctx, w, h, waveRoll, wavePitch) {
+      const pivotX = w * 0.5 - waveRoll * 0.65, pivotY = h - 42 - wavePitch * 0.5;
+      const yaw = Math.max(-0.55, Math.min(0.55, Math.atan2(currentAim.x - pivotX, Math.max(120, -(currentAim.y - pivotY)))));
+      const pitchLift = Math.max(-45, Math.min(55, (h * 0.5 - currentAim.y) * 0.22));
+      const barrelLen = currentWeapon.isHeavyMount ? 162 : (currentWeapon.id.startsWith('k') ? 105 : 138);
+      const recoilY = gunRecoilBack * 22;
+
+      ctx.save();
+      ctx.translate(pivotX, pivotY + recoilY * 0.35);
+
+      ctx.save(); ctx.translate(0, -recoilY * 0.35);
+      ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(-42, 48); ctx.lineTo(-22, -26); ctx.lineTo(22, -26); ctx.lineTo(42, 48); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+
+      ctx.rotate(yaw * 0.72);
+
+      if (currentWeapon.isHeavyMount || !currentWeapon.id.startsWith('k')) {
+        const sw = currentWeapon.isHeavyMount ? 110 : 74, sh = currentWeapon.isHeavyMount ? 90 : 64, sy = -sh * 0.9 - pitchLift * 0.15;
+        ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2;
+        [-1, 1].forEach(side => {
+          ctx.beginPath();
+          ctx.moveTo(side * sw, sy + 18); ctx.lineTo(side * (sw - 18), sy); ctx.lineTo(side * 24, sy + 10);
+          ctx.lineTo(side * 20, sy + sh); ctx.lineTo(side * (sw - 6), sy + sh - 8);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        });
+      }
+
+      if (currentWeapon.isHeavyMount) {
+        const bx = -76, by = -42 + recoilY * 0.15;
+        ctx.fillStyle = '#364530'; ctx.strokeStyle = '#6f8564'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.roundRect(bx - 28, by, 42, 46, 3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center'; ctx.fillText('12.7', bx - 7, by + 26);
+        for (let c = 0; c < 6; c++) { ctx.fillStyle = '#f59e0b'; ctx.fillRect(-50 + c * 6 + beltJitter * 2, by + 6 - c * 4, 4, 10); }
+      }
+
+      const muzzleOffY = -barrelLen - pitchLift * 0.55 + recoilY;
+      const breechW = currentWeapon.isHeavyMount ? 26 : (currentWeapon.id.startsWith('k') ? 13 : 19);
+      const muzzleW = currentWeapon.isHeavyMount ? 12 : (currentWeapon.id.startsWith('k') ? 6.5 : 8.5);
+
+      const bGrad = ctx.createLinearGradient(-breechW, 0, breechW, 0);
+      bGrad.addColorStop(0, '#0c131d'); bGrad.addColorStop(0.5, barrelHeat > 0.4 ? `rgb(${120 + barrelHeat * 135}, 85, 65)` : '#64748b'); bGrad.addColorStop(1, '#090f18');
+      ctx.fillStyle = bGrad;
+      ctx.beginPath(); ctx.moveTo(-breechW * 0.65, -24); ctx.lineTo(-muzzleW * 0.7, muzzleOffY); ctx.lineTo(muzzleW * 0.7, muzzleOffY); ctx.lineTo(breechW * 0.65, -24); ctx.closePath();
+      ctx.fill(); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.1; ctx.stroke();
+
+      const mbW = muzzleW * (currentWeapon.isHeavyMount ? 2.15 : 1.55);
+      ctx.fillStyle = '#0f172a'; ctx.strokeStyle = currentWeapon.isHeavyMount ? '#ffab00' : '#00d2ff'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(-mbW / 2, muzzleOffY - 12, mbW, 18, 2); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = '#253447'; ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(-breechW * 1.25, -42 + recoilY * 0.25, breechW * 2.5, 62, 5); ctx.fill(); ctx.stroke();
+
+      const optY = -66 - pitchLift * 0.1 + recoilY * 0.2;
+      ctx.strokeStyle = '#334155'; ctx.fillStyle = 'rgba(0, 210, 255, 0.08)'; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.roundRect(-19, optY - 22, 38, 26, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = shotFlashTimer > 0 ? '#ffff00' : '#ff1744'; ctx.beginPath(); ctx.arc(0, optY - 9, 2.5, 0, Math.PI * 2); ctx.fill();
+
+      const sinY = Math.sin(yaw * 0.72), cosY = Math.cos(yaw * 0.72);
+      lastMuzzlePos = { x: pivotX - (muzzleOffY - 12) * sinY, y: pivotY + recoilY * 0.35 + (muzzleOffY - 12) * cosY };
+
+      if (muzzleFlashScreen > 0) {
+        const fSize = (currentWeapon.isHeavyMount ? 56 : 36) * (0.7 + muzzleFlashScreen * 0.14);
+        ctx.save(); ctx.translate(0, muzzleOffY - 14); ctx.rotate(Math.random() * Math.PI);
+        const mf = ctx.createRadialGradient(0, 0, 2, 0, 0, fSize);
+        mf.addColorStop(0, '#fff'); mf.addColorStop(0.3, '#fde047'); mf.addColorStop(0.7, 'rgba(249, 115, 22, 0.75)'); mf.addColorStop(1, 'rgba(249, 115, 22, 0)');
+        ctx.fillStyle = mf; ctx.beginPath(); ctx.arc(0, 0, fSize, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // ===================== 9. FIRING, DAMAGE & UNIFIED HIT EVALUATION =====================
+    function applyWeaponRecoilKick() {
+      const svgEl = document.getElementById('gunSvg');
+      if (svgEl) { svgEl.style.transform = `translateX(-6px) rotate(${currentWeapon.kickY * 0.22}deg)`; setTimeout(() => { if (svgEl) svgEl.style.transform = 'none'; }, 90); }
+      recoilShift.x = Math.max(-45, Math.min(45, recoilShift.x + (Math.random() - 0.35) * currentWeapon.kickX));
+      recoilShift.y = Math.max(-55, Math.min(35, recoilShift.y + currentWeapon.kickY * (0.85 + Math.random() * 0.3)));
+      gunRecoilBack = 1.0; beltJitter = 1.0;
+      barrelHeat = Math.min(1, barrelHeat + (currentWeapon.isHeavyMount ? 0.08 : 0.06));
+      screenShake = Math.min(11, screenShake + Math.abs(currentWeapon.kickY) * 0.42);
+      muzzleFlashScreen = 4;
+      if (scenario === 5) {
+        shellCasings.push({ x: gameCanvas.width * 0.5 + 34, y: gameCanvas.height - 98, vx: 4.5 + Math.random() * 4, vy: -5.5 - Math.random() * 4, rot: 0, vRot: 0.3, w: currentWeapon.isHeavyMount ? 14 : 9, h: currentWeapon.isHeavyMount ? 5.5 : 3.5, life: 60 });
+      }
+    }
+
+    function applyNavalDamage(ship, zone, hitX, hitY) {
+      let mult = 1, pts = 8, label = 'THÂN TÀU', color = '#00d2ff', logClass = 'pts-8', interrupted = false;
+      if (zone === 'bridge') {
+        mult = 2.5; pts = 22; label = 'TRÍ MẠNG • BUỒNG LÁI'; color = '#ff1744'; logClass = 'pts-crit';
+        if (ship.telegraphTimer > 0) { ship.telegraphTimer = 0; ship.fireCooldown = Math.round(ship.fireMaxCd * 0.9); interrupted = true; pts += 12; }
+      } else if (zone === 'engine') {
+        mult = 1.8; pts = 15; label = 'TRỌNG YẾU • ĐỘNG CƠ'; color = '#ffab00'; logClass = 'pts-10';
+        ship.engineSlowTimer = 220;
+      }
+      const dmg = Math.round(currentWeapon.damage * mult * (0.94 + Math.random() * 0.12));
+      ship.hp = Math.max(0, ship.hp - dmg); ship.hitFlash = 7;
+      spawnParticle(hitX, hitY, 'spark');
+      spawnFloatingText(hitX, hitY - 12, `-${dmg} ${interrupted ? 'NGẮT HỎA LỰC!' : (zone === 'bridge' ? 'TRÍ MẠNG!' : (zone === 'engine' ? 'ĐỘNG CƠ!' : ''))}`, color, zone === 'bridge');
+
+      if (ship.hp <= 0) {
+        ship.state = 'sinking'; ship.telegraphTimer = 0; shipsDestroyed++; pts += ship.reward;
+        spawnParticle(ship.x, ship.y - 25 * ship.scale, 'explosion'); spawnParticle(ship.x, ship.y + 5 * ship.scale, 'splash');
+        playExplosionSound();
+        showBanner(`ĐÃ HẠ #${ship.id} ${ship.code}! +${pts}Đ`, '#00e676', 1600);
+        return { pts, logClass: 'pts-crit', info: `HẠ #${ship.id} ${ship.code} (-${dmg} HP)` };
+      }
+      showBanner(interrupted ? `NGẮT HỎA LỰC #${ship.id}! (-${dmg} HP)` : `${label} (-${dmg} HP) +${pts}Đ`, color, 780);
+      return { pts, logClass, info: `#${ship.id} • ${label} (-${dmg} HP)` };
+    }
+
+    function applyDamageToOwnShip(dmg, hitX, hitY) {
+      if (gameOver) return;
+      ownShipHp = Math.max(0, ownShipHp - dmg);
+      damageFlashAlpha = Math.min(0.85, damageFlashAlpha + 0.42);
+      screenShake = Math.min(16, screenShake + 8.5);
+      spawnParticle(hitX, hitY, 'spark');
+      spawnFloatingText(hitX, hitY - 24, `-${dmg} GIÁP`, '#ff5252', false);
+      playPlayerHitSound();
+      updateOwnShipHud();
+      if (ownShipHp <= 0) { gameOver = true; clearInterval(timerInterval); playExplosionSound(); showMissionOverlay(false); }
+    }
+
+    function fireShot() {
+      if (calibrating) {
+        if (lastLaserCamPt) recordCalibPoint(lastLaserCamPt.x, lastLaserCamPt.y);
+        else showBanner('CHƯA THẤY ĐỐM LASER! CLICK TRỰC TIẾP TRÊN KHUNG CAM BÊN PHẢI', '#ffab00', 1400);
+        return;
+      }
+      if (gameOver || paused) return;
+      if (aimMode !== 'mouse' && !camRunning) { showBanner('HÃY BẬT CAMERA HOẶC CHỌN CHẾ ĐỘ CHUỘT!', '#ffab00', 1100); return; }
+      if (ammoMode === 'weapon' && ammoLeft <= 0) { playDryFireSound(); showBanner(`HẾT ĐẠN ${currentWeapon.name}! NHẤN [R] ĐỂ NẠP`, '#ff1744', 1000); return; }
+      if (ammoMode === 'weapon') { ammoLeft--; updateAmmoClockDisplay(); }
+
+      shots++; shotFlashTimer = 6;
+      const aimX = currentAim.x, aimY = currentAim.y;
+      const traceSnap = aimBuffer.map(p => ({ ...p }));
+      let pts = 0, hitInfo = 'Trượt mục tiêu', logClass = 'pts-0', isHit = false;
+      let refX = null, refY = null;
+
+      const useExactCoords = (aimMode === 'mouse' || aimMode === 'laser');
+
+      if (scenario === 5) {
+        tracerLines.push({ x1: lastMuzzlePos.x, y1: lastMuzzlePos.y, x2: aimX, y2: aimY, life: 7, maxLife: 7 });
+
+        const sortedClosest = [...enemyShips].filter(s => s.state === 'approaching' && s.hitboxes).sort((a, b) => a.dist - b.dist);
+        if (sortedClosest.length > 0) { refX = sortedClosest[0].hitboxes.bridge.cx; refY = sortedClosest[0].hitboxes.bridge.cy; }
+
+        if (useExactCoords) {
+          if (civilianBoat && civilianBoat.hitbox) {
+            const cb = civilianBoat.hitbox;
+            if (aimX >= cb.x && aimX <= cb.x + cb.w && aimY >= cb.y && aimY <= cb.y + cb.h) {
+              friendlyFireCount++;
+              civilianBoat.hitFlash = 14;
+              pts = -50; logClass = 'pts-pen'; hitInfo = 'BẮN NHẦM TÀU DÂN SỰ! (-50đ)';
+              spawnParticle(aimX, aimY, 'spark');
+              spawnFloatingText(aimX, aimY - 18, '-50Đ TÀU DÂN SỰ!', '#ff1744', true);
+              playAlarmSound();
+              showBanner('🚨 VI PHẠM KỶ LUẬT! BẮN NHẦM TÀU DÂN SỰ (-50Đ)', '#ff1744', 1800);
+              score = Math.max(0, score + pts);
+              applyWeaponRecoilKick();
+              shotHistory.unshift({ num: shots, pts, info: hitInfo, logClass, trace: traceSnap, shotX: aimX, shotY: aimY });
+              if (shotHistory.length > 25) shotHistory.pop();
+              analyzeShotTrace(traceSnap, aimX, aimY, refX, refY);
+              renderShotLog(); updateTelemetry();
+              return;
+            }
+          }
+
+          for (const ship of sortedClosest) {
+            const hb = ship.hitboxes;
+            if (Math.hypot(aimX - hb.bridge.cx, aimY - hb.bridge.cy) <= hb.bridge.r) {
+              isHit = true; refX = hb.bridge.cx; refY = hb.bridge.cy;
+              const res = applyNavalDamage(ship, 'bridge', aimX, aimY); pts = res.pts; hitInfo = res.info; logClass = res.logClass; break;
+            } else if (Math.hypot(aimX - hb.engine.cx, aimY - hb.engine.cy) <= hb.engine.r) {
+              isHit = true; refX = hb.engine.cx; refY = hb.engine.cy;
+              const res = applyNavalDamage(ship, 'engine', aimX, aimY); pts = res.pts; hitInfo = res.info; logClass = res.logClass; break;
+            } else if (aimX >= hb.hull.x && aimX <= hb.hull.x + hb.hull.w && aimY >= hb.hull.y && aimY <= hb.hull.y + hb.hull.h) {
+              isHit = true; refX = hb.bridge.cx; refY = hb.bridge.cy;
+              const res = applyNavalDamage(ship, 'hull', aimX, aimY); pts = res.pts; hitInfo = res.info; logClass = res.logClass; break;
+            }
+          }
+          if (!isHit) {
+            if (aimY > gameCanvas.height * 0.40) { spawnParticle(aimX, aimY, 'splash'); playWaterSplashSound(); }
+            showBanner('TRƯỢT MỤC TIÊU! 0 ĐIỂM', '#94a3b8', 600);
+          }
+        } else {
+          const hitObj = detectTargetNearWebcamReticle();
+          if (hitObj && hitObj.dist <= hitObj.r * 1.4 && sortedClosest.length > 0) {
+            isHit = true;
+            const ship = sortedClosest[0], ratio = hitObj.dist / Math.max(1, hitObj.r);
+            const zone = ratio <= 0.45 ? 'bridge' : (ratio <= 0.9 ? 'engine' : 'hull');
+            const fxX = ship.x + (zone === 'engine' ? 46 * ship.scale : 0);
+            const fxY = ship.y - (zone === 'bridge' ? 64 * ship.scale : (zone === 'engine' ? 44 * ship.scale : 24 * ship.scale));
+            const res = applyNavalDamage(ship, zone, fxX, fxY); pts = res.pts; hitInfo = res.info; logClass = res.logClass;
+          } else {
+            spawnParticle(gameCanvas.width * 0.5 + (Math.random() - 0.5) * 180, gameCanvas.height * 0.6, 'splash'); playWaterSplashSound();
+            showBanner('TRƯỢT MỤC TIÊU! 0 ĐIỂM', '#94a3b8', 600);
+          }
+        }
+      } else {
+        if (useExactCoords) {
+          let bestT = null, bestD = Infinity;
+          for (const t of targets) {
+            if (!t.visible) continue;
+            const d = Math.hypot(aimX - t.x, aimY - t.y);
+            if (d < bestD) { bestD = d; bestT = t; }
+          }
+          if (bestT) { refX = bestT.x; refY = bestT.y; }
+          if (bestT && bestD <= bestT.r) {
+            isHit = true; bestT.hitFlash = 8;
+            hitPoints.push({ x: aimX - bestT.x, y: aimY - bestT.y });
+            spawnParticle(aimX, aimY, 'spark');
+            const ratio = bestD / bestT.r;
+            if (ratio <= 0.34) { pts = 10; logClass = 'pts-10'; hitInfo = `${currentWeapon.name} • Hồng tâm (10đ)`; }
+            else if (ratio <= 0.68) { pts = 8; logClass = 'pts-8'; hitInfo = `${currentWeapon.name} • Vòng 8 (8đ)`; }
+            else { pts = 5; logClass = 'pts-5'; hitInfo = `${currentWeapon.name} • Biên 5 (5đ)`; }
+          }
+        } else {
+          const hitObj = detectTargetNearWebcamReticle();
+          if (hitObj && hitObj.dist <= hitObj.r * 1.12) {
+            isHit = true; hitPoints.push({ x: hitObj.x, y: hitObj.y });
+            const ratio = hitObj.dist / hitObj.r;
+            if (ratio <= 0.36) { pts = 10; logClass = 'pts-10'; hitInfo = `${currentWeapon.name} • Hồng tâm (10đ)`; }
+            else if (ratio <= 0.72) { pts = 8; logClass = 'pts-8'; hitInfo = `${currentWeapon.name} • Vòng 8 (8đ)`; }
+            else { pts = 5; logClass = 'pts-5'; hitInfo = `${currentWeapon.name} • Biên 5 (5đ)`; }
+          }
+        }
+        if (pts === 10) showBanner('TRÚNG TÂM! +10 ĐIỂM', '#00e676', 750);
+        else if (pts === 8) showBanner('TRÚNG VÒNG TRONG! +8 ĐIỂM', '#00b0ff', 750);
+        else if (pts === 5) showBanner('LỆCH BIÊN! +5 ĐIỂM', '#ffab00', 750);
+        else showBanner('TRƯỢT! 0 ĐIỂM', '#ff3d00', 650);
+      }
+
+      if (isHit) hits++;
+      applyWeaponRecoilKick();
+      score += pts;
+
+      const entry = { num: shots, pts, info: hitInfo, logClass, trace: traceSnap, shotX: aimX, shotY: aimY };
+      shotHistory.unshift(entry);
+      if (shotHistory.length > 25) shotHistory.pop();
+      analyzeShotTrace(traceSnap, aimX, aimY, refX, refY);
+      renderShotLog(); updateTelemetry();
+      playGunSound(isHit, currentWeapon.pitchFreq);
+
+      if (ammoMode === 'weapon' && ammoLeft === 0) {
+        setTimeout(() => showBanner('HẾT ĐẠN • NHẤN [R] ĐỂ NẠP LẠI!', '#ffab00', 1600), 450);
+      }
+    }
+
+    // ===================== 10. UI HELPERS, PARTICLES & AUDIO =====================
+    function getPlayableBounds() {
+      const w = gameCanvas.width;
+      return panelsHidden ? { left: 65, right: Math.max(260, w - 65) } : { left: 296, right: Math.max(520, w - 315) };
+    }
+
+    function setAimMode(mode) {
+      aimMode = mode; aimModeSelect.value = mode;
+      document.body.classList.toggle('mouse-aim-active', mode === 'mouse');
+      if (mode === 'mouse') {
+        camNotice.style.display = 'none'; camLed.classList.add('active');
+        camBadge.textContent = 'CHUỘT + SPACE'; camBadge.className = 'status-pill pill-warn';
+      } else {
+        if (!camRunning) { camLed.classList.remove('active'); camBadge.textContent = 'TẮT'; camBadge.className = 'status-pill pill-err'; }
+        else { camBadge.textContent = mode === 'laser' ? 'LASER 4 GÓC' : 'WEBCAM SÚNG'; camBadge.className = 'status-pill pill-ok'; }
+      }
+    }
+
+    function selectWeapon(key) {
+      currentWeapon = WEAPONS[key] || WEAPONS.m127;
+      weaponSelect.value = currentWeapon.id; weaponSvgHolder.innerHTML = currentWeapon.svg;
+      weaponCaliber.textContent = currentWeapon.caliber; weaponDmgTag.textContent = `ST: ${currentWeapon.damage}`;
+      weaponMagTag.textContent = `${currentWeapon.magSize} VIÊN`; recoilValText.textContent = currentWeapon.recoilLabel;
+      recoilBarFill.style.width = `${currentWeapon.recoilPct}%`; stabilityValText.textContent = currentWeapon.stabilityLabel;
+      stabilityBarFill.style.width = `${currentWeapon.stabilityPct}%`; weaponDescText.textContent = currentWeapon.desc;
+      recoilShift.x = 0; recoilShift.y = 0; barrelHeat = 0; ammoLeft = currentWeapon.magSize;
+      updateAmmoClockDisplay(); updateStatusStrip();
+    }
+
+    function switchScenario(num) {
+      scenario = num; scenarioSelect.value = String(num);
+      const isNaval = scenario === 5;
+      document.body.classList.toggle('naval-active', isNaval);
+      navalOptions.style.display = isNaval ? 'block' : 'none';
+      metric4Label.textContent = isNaval ? 'Tàu đã hạ' : 'Độ chụm';
+      if (scenario === 4) { weather = 'night'; weatherSelect.value = 'night'; }
+      updateStatusStrip(); updateTelemetry(); initTargets();
+    }
+
+    function togglePause() {
+      if (gameOver) return;
+      paused = !paused;
+      pauseBanner.style.display = paused ? 'block' : 'none';
+      btnPause.classList.toggle('btn-active', paused);
+      btnPause.textContent = paused ? 'Tiếp (P)' : 'Dừng (P)';
+    }
+
+    function reloadMagazine() {
+      if (ammoMode === '0') { showBanner('CHẾ ĐỘ ĐẠN VÔ HẠN', '#00d2ff', 800); return; }
+      ammoLeft = currentWeapon.magSize; recoilShift.x = 0; recoilShift.y = 0; barrelHeat = Math.max(0, barrelHeat - 0.35);
+      playReloadSound(); updateAmmoClockDisplay(); showBanner(`NẠP ĐẠN ${currentWeapon.name} (${ammoLeft} VIÊN)`, '#00e676', 850);
+    }
+
+    function getEffectiveReticleOffset() { return { x: baseReticleOffset.x + recoilShift.x, y: baseReticleOffset.y + recoilShift.y }; }
+    function updateAmmoClockDisplay() { ammoClockLabel.textContent = `${gameMode === 'free' ? '∞' : timeLeft + 's'} | Đạn: ${ammoMode === '0' ? '∞' : ammoLeft + '/' + currentWeapon.magSize}`; }
+    function updateStatusStrip() { footerStatus.textContent = `Vũ khí: ${currentWeapon.name} • Bài ${scenario}${scenario === 5 ? ` • ${enemyCount} tàu` : ''} • ${WEATHER_LABELS[weather]}`; }
+    function computeRank() {
+      if (shots === 0) return '--';
+      if (friendlyFireCount >= 2) return 'KỶ LUẬT';
+      const avg = score / shots;
+      if (avg >= 9.0) return 'GIỎI';
+      if (avg >= 6.0) return 'KHÁ';
+      if (avg >= 4.0) return 'ĐẠT';
+      return 'CHƯA ĐẠT';
+    }
+
+    function updateTelemetry() {
+      valScore.textContent = score; valShots.textContent = shots;
+      valAccuracy.textContent = `${shots > 0 ? Math.round((hits / shots) * 100) : 0}%`;
+      rankTag.textContent = `Xếp loại: ${computeRank()}`;
+      ffCounterLabel.textContent = `Bắn nhầm: ${friendlyFireCount}`;
+      if (scenario === 5) valSpread.textContent = `${shipsDestroyed}`;
+      else if (hitPoints.length >= 2) {
+        const mx = hitPoints.reduce((a, b) => a + b.x, 0) / hitPoints.length;
+        const my = hitPoints.reduce((a, b) => a + b.y, 0) / hitPoints.length;
+        valSpread.textContent = `${(hitPoints.reduce((a, b) => a + Math.hypot(b.x - mx, b.y - my), 0) / hitPoints.length).toFixed(1)}px`;
+      } else valSpread.textContent = hitPoints.length === 1 ? '0.0px' : '--';
+    }
+
+    function updateOwnShipHud() {
+      ownShipDisplayHp += (ownShipHp - ownShipDisplayHp) * 0.16;
+      const pct = Math.max(0, (ownShipHp / OWN_SHIP_MAX_HP) * 100);
+      ownHpFill.style.width = `${pct}%`; ownHpTrail.style.width = `${Math.max(0, (ownShipDisplayHp / OWN_SHIP_MAX_HP) * 100)}%`;
+      ownHpFill.style.background = pct > 55 ? 'linear-gradient(90deg,#00c853,#00e676)' : (pct > 28 ? 'linear-gradient(90deg,#ff8f00,#ffab00)' : 'linear-gradient(90deg,#b71c1c,#ff1744)');
+      ownHpText.style.color = pct > 55 ? '#00e676' : (pct > 28 ? '#ffab00' : '#ff5252');
+      ownShipHud.classList.toggle('low-hp', pct <= 28);
+      ownHpText.textContent = `${Math.ceil(ownShipHp)} / ${OWN_SHIP_MAX_HP} HP`;
+
+      const alive = enemyShips.filter(s => s.state === 'approaching').length;
+      const aiming = enemyShips.filter(s => s.telegraphTimer > 0 && s.state === 'approaching').length;
+      fleetStatusText.textContent = aiming > 0 ? `⚠ ${aiming} TÀU ĐANG NGẮM BẮN!` : (civilianBoat ? '⚓ CÓ TÀU DÂN SỰ TRONG VÙNG!' : `Đang đối đầu: ${alive} tàu địch`);
+      fleetStatusText.style.color = aiming > 0 ? '#ffab00' : (civilianBoat ? '#69f0ae' : '#94a3b8');
+
+      const hp = Math.round(barrelHeat * 100);
+      barrelHeatText.textContent = `Nhiệt nòng: ${hp}%`;
+      barrelHeatText.style.color = hp > 70 ? '#ff5252' : (hp > 40 ? '#ffab00' : '#00d2ff');
+    }
+
+    function renderShotLog() {
+      if (!shotHistory.length) { shotLog.innerHTML = '<div style="color:var(--text-dim);font-size:10.5px;text-align:center;padding:8px;">Chưa có phát bắn</div>'; return; }
+      shotLog.innerHTML = shotHistory.map((item, idx) => `
+        <div class="log-item ${item.logClass}" data-idx="${idx}" title="Click phát lại vệt đường ngắm">
+          <span>#${item.num} • ${item.info}</span>
+          <strong>${item.pts >= 0 ? '+' : ''}${item.pts}đ</strong>
+        </div>
+      `).join('');
+      shotLog.querySelectorAll('.log-item').forEach(el => {
+        el.addEventListener('click', () => startTraceReplay(shotHistory[parseInt(el.dataset.idx, 10)]));
+      });
+    }
+
+    let bannerTimer = null;
+    function showBanner(text, color, duration) {
+      hitBanner.textContent = text; hitBanner.style.color = color; hitBanner.style.opacity = '1';
+      clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { hitBanner.style.opacity = '0'; }, duration);
+    }
+
+    function showMissionOverlay(isWin) {
+      missionBox.classList.toggle('win', isWin);
+      missionTitle.textContent = isWin ? 'HOÀN THÀNH NHIỆM VỤ!' : 'TÀU KIỂM NGƯ BỊ VÔ HIỆU HÓA';
+      missionTitle.style.color = isWin ? '#00e676' : '#ff1744';
+      missionSubtitle.textContent = isWin ? 'Hết thời gian tác chiến — giữ vững an toàn boong tàu.' : 'Giáp tàu ta đã cạn kiệt. Hãy ưu tiên bắn Buồng lái để ngắt hỏa lực địch!';
+      msScore.textContent = score; msKills.textContent = shipsDestroyed;
+      msAcc.textContent = `${shots > 0 ? Math.round((hits / shots) * 100) : 0}%`;
+      msFF.textContent = friendlyFireCount;
+      missionOverlay.style.display = 'flex';
+    }
+
+    function resetSession() {
+      score = 0; shots = 0; hits = 0; shipsDestroyed = 0; friendlyFireCount = 0;
+      shipWaveNumber = 1; gameOver = false; paused = false; pauseBanner.style.display = 'none';
+      btnPause.classList.remove('btn-active'); btnPause.textContent = 'Dừng (P)';
+      ownShipHp = OWN_SHIP_MAX_HP; ownShipDisplayHp = OWN_SHIP_MAX_HP;
+      damageFlashAlpha = 0; barrelHeat = 0; gunRecoilBack = 0; activeReplay = null;
+      shotHistory.length = 0; hitPoints.length = 0; diagSamples.length = 0; aimBuffer.length = 0;
+      particles.length = 0; floatingTexts.length = 0; enemyProjectiles.length = 0; tracerLines.length = 0; shellCasings.length = 0;
+      recoilShift.x = 0; recoilShift.y = 0; ammoLeft = currentWeapon.magSize;
+      missionOverlay.style.display = 'none';
+      diagText.textContent = 'Bắn tối thiểu 1–3 phát để hệ thống phân tích độ rung tay, lỗi giật cò và quỹ đạo đường ngắm.';
+      diagText.className = 'diag-box'; stabilityScoreTag.textContent = 'Ổn định: --';
+      renderShotLog(); updateTelemetry(); updateOwnShipHud(); initTargets();
+
+      clearInterval(timerInterval);
+      if (gameMode !== 'free') {
+        timeLeft = parseInt(gameMode, 10); updateAmmoClockDisplay();
+        timerInterval = setInterval(() => {
+          if (paused) return;
+          timeLeft--; updateAmmoClockDisplay();
+          if (timeLeft <= 0) { clearInterval(timerInterval); gameOver = true; if (scenario === 5) showMissionOverlay(true); else showBanner(`HẾT GIỜ! ${score}Đ (${computeRank()})`, '#00e676', 3500); }
+        }, 1000);
+      } else updateAmmoClockDisplay();
+    }
+
+    function initTargets() {
+      targets.length = 0;
+      if (scenario === 5) { syncEnemyFleet(true); return; }
+      const h = gameCanvas.height, { left: lb, right: rb } = getPlayableBounds(), cx = (lb + rb) * 0.5;
+      if (scenario === 1) targets.push({ id: 1, distLabel: 'BIA SỐ 4', x: cx, y: h * 0.53, baseX: cx, baseY: h * 0.53, vx: 0, ampY: 10, freqY: 0.016, phase: 0, r: 78, hitFlash: 0, visible: true, popupTimer: 0 });
+      else if (scenario === 2) [{ d: '15M', yr: 0.30, r: 72, sp: 2.0 }, { d: '25M', yr: 0.53, r: 60, sp: -2.5 }, { d: '50M', yr: 0.76, r: 50, sp: 3.0 }].forEach((l, i) => targets.push({ id: i + 1, distLabel: l.d, x: lb + 70 + i * 130, y: h * l.yr, baseX: cx, baseY: h * l.yr, vx: l.sp, ampY: 14 + i * 5, freqY: 0.017 + i * 0.004, phase: i * 1.6, r: l.r, hitFlash: 0, visible: true, popupTimer: 0 }));
+      else if (scenario === 3) [{ d: 'MỤC TIÊU A', xr: 0.32, yr: 0.36, r: 66, off: 0 }, { d: 'MỤC TIÊU B', xr: 0.68, yr: 0.44, r: 62, off: 95 }, { d: 'MỤC TIÊU C', xr: 0.50, yr: 0.72, r: 58, off: 185 }].forEach((sp, i) => { const tx = lb + (rb - lb) * sp.xr, ty = h * sp.yr; targets.push({ id: i + 1, distLabel: sp.d, x: tx, y: ty, baseX: tx, baseY: ty, vx: 0, ampY: 6, freqY: 0.02, phase: i, r: sp.r, hitFlash: 0, visible: i === 0, popupTimer: sp.off }); });
+      else if (scenario === 4) [{ d: 'ĐÊM • 20M', yr: 0.38, r: 68, sp: 1.4 }, { d: 'ĐÊM • 35M', yr: 0.66, r: 58, sp: -1.7 }].forEach((l, i) => targets.push({ id: i + 1, distLabel: l.d, x: lb + 90 + i * 170, y: h * l.yr, baseX: cx, baseY: h * l.yr, vx: l.sp, ampY: 10, freqY: 0.015, phase: i * 1.8, r: l.r, hitFlash: 0, visible: true, popupTimer: 0 }));
+    }
+
+    function updateTargets() {
+      const { left: lb, right: rb } = getPlayableBounds();
+      const wx = Math.sin(waveTick * 1.1) * seaLevel * 4.5, wy = Math.cos(waveTick * 1.35) * seaLevel * 5.5;
+      for (const t of targets) {
+        t.phase += t.freqY * speedMultiplier;
+        if (scenario === 1) { t.x = t.baseX + wx; t.y = t.baseY + wy; }
+        else if (scenario === 2 || scenario === 4) {
+          t.x += t.vx * speedMultiplier; t.y = t.baseY + Math.sin(t.phase) * t.ampY + wy * 0.45;
+          if (t.x - t.r < lb) { t.x = lb + t.r; t.vx = Math.abs(t.vx); } else if (t.x + t.r > rb) { t.x = rb - t.r; t.vx = -Math.abs(t.vx); }
+        } else if (scenario === 3) { t.popupTimer += speedMultiplier; t.visible = (t.popupTimer % 260) < 135; t.x = t.baseX + wx * 0.7; t.y = t.baseY + wy * 0.7; }
+        if (t.hitFlash > 0) t.hitFlash--;
+      }
+    }
+
+    function drawRangeBackground(ctx, w, h) {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, scenario === 4 ? '#020408' : '#040911'); grad.addColorStop(1, '#030810');
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+      const { left: lb, right: rb } = getPlayableBounds();
+      for (const t of targets) {
+        if (scenario === 2 || scenario === 4) {
+          ctx.strokeStyle = 'rgba(127, 147, 173, 0.2)'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+          ctx.beginPath(); ctx.moveTo(lb, t.baseY); ctx.lineTo(rb, t.baseY); ctx.stroke(); ctx.setLineDash([]);
+        }
+      }
+    }
+
+    function drawTacticalTarget(ctx, t) {
+      if (!t.visible) return;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.fillStyle = t.hitFlash > 0 ? '#00e676' : '#f8fafc'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#38bdf8'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(t.x, t.y, t.r * 0.65, 0, Math.PI * 2); ctx.fillStyle = '#cbd5e1'; ctx.fill();
+      ctx.beginPath(); ctx.arc(t.x, t.y, t.r * 0.32, 0, Math.PI * 2); ctx.fillStyle = '#ff1744'; ctx.fill();
+      ctx.beginPath(); ctx.arc(t.x, t.y, 4, 0, Math.PI * 2); ctx.fillStyle = '#ffff00'; ctx.fill();
+      ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 10.5px monospace'; ctx.textAlign = 'center'; ctx.fillText(t.distLabel, t.x, t.y - t.r - 10);
+      ctx.restore();
+    }
+
+    function drawCalibrationOverlay(ctx, w, h) {
+      if (!calibrating) return;
+      const pts = getCalibScreenNormalizedTargets();
+      const activeIdx = calibCamPts.length;
+      ctx.save();
+      ctx.fillStyle = 'rgba(2, 6, 14, 0.55)'; ctx.fillRect(0, 0, w, h);
+      pts.forEach((p, idx) => {
+        const px = p.x * w, py = p.y * h;
+        const done = idx < activeIdx, cur = idx === activeIdx;
+        const r = cur ? (18 + Math.sin(waveTick * 10) * 5) : 14;
+        ctx.strokeStyle = done ? '#00e676' : (cur ? '#ffab00' : '#475569');
+        ctx.lineWidth = cur ? 3.5 : 2;
+        ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px - 26, py); ctx.lineTo(px + 26, py); ctx.moveTo(px, py - 26); ctx.lineTo(px, py + 26); ctx.stroke();
+        ctx.fillStyle = done ? '#00e676' : (cur ? '#ffff00' : '#94a3b8');
+        ctx.font = 'bold 13px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(done ? `✓ ${idx + 1}` : `GÓC ${idx + 1}`, px, py + (idx < 2 ? 36 : -28));
+      });
+      ctx.restore();
+    }
+
+    function drawCrosshair(ctx) {
+      if (aimMode === 'webcam' && !calibrating) return;
+      if (aimMode === 'laser' && !lastLaserCamPt) return;
+      const cx = currentAim.x, cy = currentAim.y, firing = shotFlashTimer > 0;
+      ctx.save();
+      ctx.strokeStyle = firing ? '#ffff00' : (aimMode === 'laser' ? '#00e676' : '#ff1744');
+      ctx.lineWidth = firing ? 2.5 : 1.8;
+      ctx.beginPath(); ctx.arc(cx, cy, firing ? 22 : 17, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 28, cy); ctx.lineTo(cx - 6, cy); ctx.moveTo(cx + 6, cy); ctx.lineTo(cx + 28, cy);
+      ctx.moveTo(cx, cy - 28); ctx.lineTo(cx, cy - 6); ctx.moveTo(cx, cy + 6); ctx.lineTo(cx, cy + 28);
+      ctx.stroke();
+      ctx.fillStyle = firing ? '#ffff00' : '#ff1744'; ctx.beginPath(); ctx.arc(cx, cy, 2.8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    function drawMiniSensorPreview() {
+      const dw = debugCanvas.width, dh = debugCanvas.height;
+      if (camRunning && videoEl.readyState === videoEl.HAVE_ENOUGH_DATA) {
+        pCtx.drawImage(videoEl, 0, 0, procCanvas.width, procCanvas.height);
+        dCtx.drawImage(procCanvas, 0, 0, dw, dh);
+        const sx = dw / procCanvas.width, sy = dh / procCanvas.height;
+
+        if (calibCamPts.length > 0) {
+          dCtx.save();
+          dCtx.strokeStyle = '#00e676'; dCtx.lineWidth = 2;
+          dCtx.beginPath();
+          calibCamPts.forEach((p, i) => { if (i === 0) dCtx.moveTo(p.x * sx, p.y * sy); else dCtx.lineTo(p.x * sx, p.y * sy); });
+          if (calibCamPts.length === 4) dCtx.closePath();
+          dCtx.stroke();
+          calibCamPts.forEach((p, i) => {
+            dCtx.fillStyle = '#ffab00'; dCtx.beginPath(); dCtx.arc(p.x * sx, p.y * sy, 4, 0, Math.PI * 2); dCtx.fill();
+            dCtx.fillStyle = '#fff'; dCtx.font = 'bold 10px monospace'; dCtx.fillText(String(i + 1), p.x * sx + 6, p.y * sy - 4);
+          });
+          dCtx.restore();
+        }
+
+        if (aimMode === 'laser') {
+          lastLaserCamPt = detectLaserDotInFrame();
+          if (lastLaserCamPt) {
+            dCtx.strokeStyle = '#00e676'; dCtx.lineWidth = 2;
+            dCtx.beginPath(); dCtx.arc(lastLaserCamPt.x * sx, lastLaserCamPt.y * sy, 10, 0, Math.PI * 2); dCtx.stroke();
+          }
+        } else {
+          lastDetectedTarget = detectTargetNearWebcamReticle();
+          if (lastDetectedTarget) {
+            dCtx.strokeStyle = lastDetectedTarget.dist <= lastDetectedTarget.r ? '#00e676' : '#00b0ff';
+            dCtx.lineWidth = 2;
+            dCtx.beginPath(); dCtx.arc(lastDetectedTarget.x * sx, lastDetectedTarget.y * sy, lastDetectedTarget.r * sx, 0, Math.PI * 2); dCtx.stroke();
+          }
+          const eff = getEffectiveReticleOffset();
+          drawReticleSmall(dCtx, dw / 2 + eff.x, dh / 2 + eff.y, shotFlashTimer > 0);
+        }
+        return;
+      }
+
+      dCtx.fillStyle = '#040a12'; dCtx.fillRect(0, 0, dw, dh);
+      dCtx.strokeStyle = 'rgba(0, 210, 255, 0.1)'; dCtx.lineWidth = 1;
+      for (let x = 32; x < dw; x += 32) { dCtx.beginPath(); dCtx.moveTo(x, 0); dCtx.lineTo(x, dh); dCtx.stroke(); }
+      for (let y = 32; y < dh; y += 32) { dCtx.beginPath(); dCtx.moveTo(0, y); dCtx.lineTo(dw, y); dCtx.stroke(); }
+
+      if (scenario === 5) {
+        const cx = dw / 2, cy = dh - 20;
+        const sa = Math.PI + ((waveTick * 0.9) % Math.PI);
+        const sg = dCtx.createRadialGradient(cx, cy, 5, cx, cy, 190);
+        sg.addColorStop(0, 'rgba(0, 230, 118, 0.24)'); sg.addColorStop(1, 'rgba(0, 230, 118, 0)');
+        dCtx.fillStyle = sg; dCtx.beginPath(); dCtx.moveTo(cx, cy); dCtx.arc(cx, cy, 190, sa - 0.35, sa); dCtx.closePath(); dCtx.fill();
+        dCtx.strokeStyle = 'rgba(0, 230, 118, 0.25)';
+        [45, 95, 145, 190].forEach(r => { dCtx.beginPath(); dCtx.arc(cx, cy, r, Math.PI, Math.PI * 2); dCtx.stroke(); });
+
+        for (const ship of enemyShips) {
+          const bx = cx + ((ship.x - gameCanvas.width / 2) / (gameCanvas.width * 0.45)) * 120;
+          const by = cy - Math.max(0.08, Math.min(1, ship.dist / 230)) * 182;
+          dCtx.fillStyle = ship.state === 'sinking' ? '#64748b' : (ship.telegraphTimer > 0 ? '#ffff00' : '#ff1744');
+          dCtx.beginPath(); dCtx.arc(bx, by, 4.5, 0, Math.PI * 2); dCtx.fill();
+        }
+        if (civilianBoat) {
+          const bx = cx + ((civilianBoat.x - gameCanvas.width / 2) / (gameCanvas.width * 0.45)) * 120;
+          const by = cy - Math.max(0.08, Math.min(1, civilianBoat.dist / 230)) * 182;
+          dCtx.fillStyle = '#00e676'; dCtx.fillRect(bx - 4, by - 4, 8, 8);
+        }
+        dCtx.fillStyle = '#00e676'; dCtx.font = 'bold 10px monospace'; dCtx.textAlign = 'left';
+        dCtx.fillText(`RADAR • ĐỊCH: ${enemyShips.filter(s => s.state === 'approaching').length} | DÂN SỰ: ${civilianBoat ? 1 : 0}`, 8, 16);
+      }
+    }
+
+    function drawReticleSmall(ctx, cx, cy, firing) {
+      ctx.save(); ctx.strokeStyle = firing ? '#ffff00' : '#ff1744'; ctx.lineWidth = firing ? 3 : 2;
+      ctx.beginPath(); ctx.arc(cx, cy, 16, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - 24, cy); ctx.lineTo(cx - 6, cy); ctx.moveTo(cx + 6, cy); ctx.lineTo(cx + 24, cy);
+      ctx.moveTo(cx, cy - 24); ctx.lineTo(cx, cy - 6); ctx.moveTo(cx, cy + 6); ctx.lineTo(cx, cy + 24); ctx.stroke();
+      ctx.restore();
+    }
+
+    function spawnParticle(x, y, type) {
+      if (type === 'spark') {
+        for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 5.5; particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1.5, r: 2 + Math.random() * 2.5, life: 32, maxLife: 32, color: Math.random() > 0.4 ? '#fde047' : '#f97316', gravity: 0.16 }); }
+      } else if (type === 'splash') {
+        for (let i = 0; i < 14; i++) particles.push({ x: x + (Math.random() - 0.5) * 12, y, vx: (Math.random() - 0.5) * 3.8, vy: -3.5 - Math.random() * 5.5, r: 2.5 + Math.random() * 3.5, life: 36, maxLife: 36, color: 'rgba(224,242,254,0.9)', gravity: 0.24 });
+      } else if (type === 'explosion') {
+        for (let i = 0; i < 36; i++) { const a = Math.random() * Math.PI * 2, s = 1.5 + Math.random() * 7; particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 2, r: 5 + Math.random() * 10, life: 54, maxLife: 54, color: i % 3 === 0 ? '#ef4444' : (i % 3 === 1 ? '#f97316' : '#fde047'), gravity: 0.08 }); }
+      } else if (type === 'smoke' && particles.length < 240) {
+        particles.push({ x, y, vx: (Math.random() - 0.5) * 0.8 - seaLevel * 0.15, vy: -1.1, r: 7, life: 42, maxLife: 42, color: 'rgba(51,65,85,0.65)', gravity: -0.015, grow: 0.2 });
+      } else if (type === 'fire' && particles.length < 240) {
+        particles.push({ x, y, vx: (Math.random() - 0.5) * 0.9, vy: -1.5, r: 5, life: 22, maxLife: 22, color: Math.random() > 0.5 ? '#f97316' : '#ef4444', gravity: -0.03 });
+      }
+    }
+
+    function spawnFloatingText(x, y, text, color, big = false) { floatingTexts.push({ x, y, text, color, life: 52, maxLife: 52, big }); }
+
+    function drawTracerLines(ctx) {
+      for (let i = tracerLines.length - 1; i >= 0; i--) {
+        const tr = tracerLines[i]; if (!paused) tr.life--;
+        if (tr.life <= 0) { tracerLines.splice(i, 1); continue; }
+        const a = tr.life / tr.maxLife;
+        ctx.save(); ctx.strokeStyle = `rgba(254, 240, 138, ${a * 0.9})`; ctx.lineWidth = (currentWeapon.isHeavyMount ? 3.5 : 2) * a;
+        ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(tr.x2, tr.y2); ctx.stroke(); ctx.restore();
+      }
+    }
+
+    function updateAndDrawFX(ctx) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        if (!paused) { p.x += p.vx; p.y += p.vy; p.vy += p.gravity; if (p.grow) p.r += p.grow; p.life--; }
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        ctx.save(); ctx.globalAlpha = Math.max(0, p.life / p.maxLife); ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+      for (let i = shellCasings.length - 1; i >= 0; i--) {
+        const sc = shellCasings[i];
+        if (!paused) { sc.x += sc.vx; sc.y += sc.vy; sc.vy += 0.38; sc.rot += sc.vRot; sc.life--; }
+        if (sc.life <= 0 || sc.y > gameCanvas.height + 20) { shellCasings.splice(i, 1); continue; }
+        ctx.save(); ctx.translate(sc.x, sc.y); ctx.rotate(sc.rot); ctx.fillStyle = '#fbbf24'; ctx.fillRect(-sc.w / 2, -sc.h / 2, sc.w, sc.h); ctx.restore();
+      }
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        if (!paused) { ft.y -= 1.15; ft.life--; }
+        if (ft.life <= 0) { floatingTexts.splice(i, 1); continue; }
+        ctx.save(); ctx.globalAlpha = Math.min(1, (ft.life / ft.maxLife) * 1.6);
+        ctx.font = ft.big ? '900 17px Segoe UI, sans-serif' : '700 14px Segoe UI, sans-serif'; ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 3.5; ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color; ctx.fillText(ft.text, ft.x, ft.y); ctx.restore();
+      }
+    }
+
+    // Audio
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function ensureAudio() { if (audioCtx.state === 'suspended') audioCtx.resume(); }
+    function playTone(type, f1, f2, dur, vol) {
+      ensureAudio(); const now = audioCtx.currentTime;
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = type; o.frequency.setValueAtTime(f1, now); o.frequency.exponentialRampToValueAtTime(f2, now + dur);
+      g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.01);
+      o.connect(g); g.connect(audioCtx.destination); o.start(now); o.stop(now + dur + 0.02);
+    }
+    function playGunSound(isHit, freq) { playTone('sawtooth', freq, 24, currentWeapon.isHeavyMount ? 0.16 : 0.11, currentWeapon.isHeavyMount ? 0.28 : 0.22); if (isHit) setTimeout(() => playTone('triangle', 980, 1480, 0.12, 0.15), 25); }
+    function playEnemyShotSound(dist) { playTone('square', 130, 42, 0.12, Math.max(0.03, Math.min(0.14, 22 / Math.max(40, dist)))); }
+    function playPlayerHitSound() { playTone('sawtooth', 115, 28, 0.18, 0.28); }
+    function playExplosionSound() { playTone('sawtooth', 95, 18, 0.55, 0.32); }
+    function playDryFireSound() { playTone('square', 520, 180, 0.04, 0.15); }
+    function playReloadSound() { playTone('triangle', 420, 420, 0.06, 0.15); setTimeout(() => playTone('triangle', 680, 680, 0.06, 0.15), 100); }
+    function playAlarmSound() { playTone('square', 720, 420, 0.18, 0.2); setTimeout(() => playTone('square', 720, 420, 0.18, 0.2), 210); }
+    function playWaterSplashSound() {
+      ensureAudio(); const sz = Math.floor(audioCtx.sampleRate * 0.15), buf = audioCtx.createBuffer(1, sz, audioCtx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < sz; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sz * 0.4));
+      const src = audioCtx.createBufferSource(); src.buffer = buf;
+      const flt = audioCtx.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = 950;
+      const g = audioCtx.createGain(); g.gain.value = 0.15; src.connect(flt); flt.connect(g); g.connect(audioCtx.destination); src.start();
+    }
+
+    // ===================== 11. RECORDS, EVENTS & MAIN LOOP =====================
+    const STORAGE_KEY = 'kn_training_records_v7';
+    function getRecords() { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+    function refreshSavedBadge() { document.getElementById('savedBadge').textContent = `${getRecords().length} hồ sơ`; }
+
+    document.getElementById('btnSaveRecord').addEventListener('click', () => {
+      if (shots === 0) { showBanner('CHƯA CÓ DỮ LIỆU BẮN ĐỂ LƯU', '#ffab00', 1000); return; }
+      const name = (document.getElementById('officerNameInput').value || 'Kiểm ngư viên').trim();
+      const list = getRecords();
+      list.unshift({ name, weapon: currentWeapon.name, scenario: `Bài ${scenario}`, score, shots, acc: `${Math.round((hits / shots) * 100)}%`, ff: friendlyFireCount, rank: computeRank(), time: new Date().toLocaleString('vi-VN') });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 100)));
+      refreshSavedBadge(); showBanner(`ĐÃ LƯU KẾT QUẢ: ${name}`, '#00e676', 1200);
+    });
+
+    const recordsModal = document.getElementById('recordsModal'), recordsTableBody = document.getElementById('recordsTableBody');
+    document.getElementById('btnOpenRecords').addEventListener('click', () => {
+      const list = getRecords();
+      recordsTableBody.innerHTML = !list.length ? '<tr><td colspan="7" style="text-align:center;color:var(--text-dim);">Chưa có hồ sơ.</td></tr>'
+        : list.map(r => `<tr><td><strong>${r.name}</strong></td><td style="color:var(--accent-cyan);">${r.weapon}</td><td>${r.scenario}</td><td style="color:var(--accent-green);font-weight:700;">${r.score}đ</td><td>${r.acc} (${r.shots})</td><td style="color:${r.ff ? '#ff5252' : '#94a3b8'};">${r.ff || 0}</td><td>${r.rank}</td></tr>`).join('');
+      recordsModal.style.display = 'flex';
+    });
+    document.getElementById('btnCloseRecords').addEventListener('click', () => { recordsModal.style.display = 'none'; });
+    document.getElementById('btnClearRecords').addEventListener('click', () => { if (confirm('Xóa toàn bộ lịch sử?')) { localStorage.removeItem(STORAGE_KEY); refreshSavedBadge(); recordsTableBody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-dim);">Đã xóa.</td></tr>'; } });
+    document.getElementById('btnExportCsv').addEventListener('click', () => {
+      const list = getRecords(); if (!list.length) return;
+      const csv = 'Kiem Ngu Vien,Vu Khi,Bai Ban,Diem,So Phat,Ty Le Trung,Ban Nham Dan Su,Xep Loai,Thoi Gian\n' + list.map(r => `"${r.name}","${r.weapon}","${r.scenario}",${r.score},${r.shots},"${r.acc}",${r.ff || 0},"${r.rank}","${r.time}"`).join('\n');
+      const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }));
+      const a = document.createElement('a'); a.href = url; a.download = `huan_luyen_kiem_ngu_${Date.now()}.csv`; a.click(); URL.revokeObjectURL(url);
+    });
+
+    aimModeSelect.addEventListener('change', e => setAimMode(e.target.value));
+    weaponSelect.addEventListener('change', e => { selectWeapon(e.target.value); showBanner(`TRANG BỊ: ${currentWeapon.name}`, '#00d2ff', 900); });
+    scenarioSelect.addEventListener('change', e => switchScenario(parseInt(e.target.value, 10)));
+    weatherSelect.addEventListener('change', e => { weather = e.target.value; updateStatusStrip(); });
+    waveSlider.addEventListener('input', e => { seaLevel = parseInt(e.target.value, 10); waveVal.textContent = seaLevel === 0 ? 'Biển lặng' : `Cấp ${seaLevel}`; waveBadge.textContent = `SÓNG CẤP ${seaLevel}`; updateStatusStrip(); });
+    enemyCountSlider.addEventListener('input', e => { enemyCount = parseInt(e.target.value, 10); enemyCountVal.textContent = `${enemyCount} chiếc`; if (scenario === 5) syncEnemyFleet(false); updateStatusStrip(); });
+    shipPatternSelect.addEventListener('change', e => { shipPattern = e.target.value; if (scenario === 5) syncEnemyFleet(true); });
+    chkEnemyFire.addEventListener('change', e => { enemyFireEnabled = e.target.checked; });
+    chkCivilian.addEventListener('change', e => { civilianEnabled = e.target.checked; if (!civilianEnabled) civilianBoat = null; });
+    chkWeakPointHud.addEventListener('change', e => { showWeakPointHud = e.target.checked; });
+    document.getElementById('modeSelect').addEventListener('change', e => { gameMode = e.target.value; resetSession(); });
+    ammoModeSelect.addEventListener('change', e => { ammoMode = e.target.value; resetSession(); });
+    document.getElementById('difficultySelect').addEventListener('change', e => { speedMultiplier = parseFloat(e.target.value); });
+    document.getElementById('btnRestart').addEventListener('click', resetSession);
+    document.getElementById('btnReload').addEventListener('click', reloadMagazine);
+    btnPause.addEventListener('click', togglePause);
+    btnProjector.addEventListener('click', () => { document.body.classList.toggle('projector-mode'); btnProjector.classList.toggle('btn-active'); });
+    document.getElementById('btnTogglePanels').addEventListener('click', () => { panelsHidden = !panelsHidden; document.body.classList.toggle('panels-hidden', panelsHidden); });
+    document.getElementById('btnMissionRestart').addEventListener('click', () => { missionOverlay.style.display = 'none'; resetSession(); });
+    document.getElementById('btnMissionClose').addEventListener('click', () => { missionOverlay.style.display = 'none'; });
+
+    gameCanvas.addEventListener('mousemove', e => { mousePos.x = e.clientX; mousePos.y = e.clientY; });
+    gameCanvas.addEventListener('mousedown', e => { if (aimMode === 'mouse' && e.button === 0) fireShot(); });
+
+    window.addEventListener('keydown', e => {
+      if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+      if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) fireShot(); }
+      else if (e.key === 'Escape' && calibrating) stopCalibration();
+      else if (e.key === 'c' || e.key === 'C') calibrating ? stopCalibration() : startCalibration();
+      else if (e.key === 'p' || e.key === 'P') togglePause();
+      else if (e.key === 'r' || e.key === 'R') reloadMagazine();
+      else if (e.key === 'h' || e.key === 'H') { panelsHidden = !panelsHidden; document.body.classList.toggle('panels-hidden', panelsHidden); }
+      else if (e.key === 'm' || e.key === 'M') { document.body.classList.toggle('projector-mode'); btnProjector.classList.toggle('btn-active'); }
+      else if (['1', '2', '3', '4', '5'].includes(e.key)) switchScenario(parseInt(e.key, 10));
+      else if (e.key === 'ArrowUp') baseReticleOffset.y = Math.max(-80, baseReticleOffset.y - 2);
+      else if (e.key === 'ArrowDown') baseReticleOffset.y = Math.min(80, baseReticleOffset.y + 2);
+      else if (e.key === 'ArrowLeft') baseReticleOffset.x = Math.max(-100, baseReticleOffset.x - 2);
+      else if (e.key === 'ArrowRight') baseReticleOffset.x = Math.min(100, baseReticleOffset.x + 2);
+    });
+
+    function initRainDrops() {
+      rainDrops.length = 0;
+      for (let i = 0; i < 180; i++) rainDrops.push({ x: Math.random() * window.innerWidth, y: Math.random() * window.innerHeight, len: 14 + Math.random() * 16, spd: 13 + Math.random() * 10 });
+    }
+    function resizeCanvas() { gameCanvas.width = window.innerWidth; gameCanvas.height = window.innerHeight; initRainDrops(); initTargets(); }
+    window.addEventListener('resize', resizeCanvas);
+
+    // ===================== MAIN RENDER LOOP =====================
+    function renderLoop() {
+      const w = gameCanvas.width, h = gameCanvas.height;
+
+      drawMiniSensorPreview();
+
+      if (aimMode === 'mouse') {
+        currentAim.x = mousePos.x + recoilShift.x * 2.2;
+        currentAim.y = mousePos.y + recoilShift.y * 2.2;
+      } else if (aimMode === 'laser' && lastLaserCamPt) {
+        const mapped = applyHomographyToScreen(lastLaserCamPt.x, lastLaserCamPt.y);
+        currentAim.x = mapped.x + recoilShift.x * 2.0;
+        currentAim.y = mapped.y + recoilShift.y * 2.0;
+      } else {
+        const eff = getEffectiveReticleOffset();
+        currentAim.x = w * 0.5 + eff.x * 3.0;
+        currentAim.y = h * 0.48 + eff.y * 3.0;
+      }
+
+      if (!paused && !gameOver && !calibrating) {
+        recordAimSample(currentAim.x, currentAim.y);
+        const rec = currentWeapon.recoveryRate;
+        recoilShift.x *= (1 - rec); recoilShift.y *= (1 - rec);
+        if (Math.abs(recoilShift.x) < 0.08) recoilShift.x = 0;
+        if (Math.abs(recoilShift.y) < 0.08) recoilShift.y = 0;
+        gunRecoilBack *= 0.72; beltJitter *= 0.65;
+        barrelHeat = Math.max(0, barrelHeat - 0.0045);
+        if (shotFlashTimer > 0) shotFlashTimer--;
+        if (muzzleFlashScreen > 0) muzzleFlashScreen--;
+        waveTick += 0.022 * speedMultiplier;
+      }
+
+      if (damageFlashAlpha > 0.01) { damageFlashAlpha *= 0.89; damageVignette.style.opacity = damageFlashAlpha.toFixed(2); }
+      else damageVignette.style.opacity = '0';
+
+      const waveRoll = Math.sin(waveTick * 1.1) * seaLevel * 5.2;
+      const wavePitch = Math.cos(waveTick * 1.35) * seaLevel * 5.8;
+
+      gCtx.save();
+      if (screenShake > 0.25 && !paused) {
+        gCtx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+        screenShake *= 0.8;
+      }
+
+      if (scenario === 5) {
+        drawNavalScene(gCtx, w, h, waveRoll, wavePitch);
+        updateOwnShipHud();
+      } else {
+        drawRangeBackground(gCtx, w, h);
+        if (!gameOver && !paused) updateTargets();
+        for (const t of targets) drawTacticalTarget(gCtx, t);
+        if (scenario === 4) {
+          const { left: lb, right: rb } = getPlayableBounds();
+          const bx = (lb + rb) * 0.5 + Math.sin(waveTick * 0.85) * ((rb - lb) * 0.35), by = h * 0.52 + Math.cos(waveTick * 1.15) * 45;
+          const bg = gCtx.createRadialGradient(bx, by, 15, bx, by, 180);
+          bg.addColorStop(0, 'rgba(255, 245, 190, 0.24)'); bg.addColorStop(1, 'rgba(0,0,0,0)');
+          gCtx.fillStyle = bg; gCtx.beginPath(); gCtx.arc(bx, by, 180, 0, Math.PI * 2); gCtx.fill();
+        }
+      }
+
+      updateAndDrawFX(gCtx);
+      drawAimingTraceOverlay(gCtx);
+      drawCalibrationOverlay(gCtx, w, h);
+      drawCrosshair(gCtx);
+      gCtx.restore();
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    // Boot
+    loadSavedCalibration();
+    refreshSavedBadge();
+    selectWeapon('m127');
+    switchScenario(5);
+    setAimMode('laser');
+    resizeCanvas();
+    updateAmmoClockDisplay();
+    updateStatusStrip();
+    requestAnimationFrame(renderLoop);
+  </script>
+</body>
+</html>
